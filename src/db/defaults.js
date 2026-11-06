@@ -101,7 +101,7 @@ module.exports = {
   tools: {
     tools: [
       { slug: 'compare', title: 'Compare projects', description: 'Put two to four projects side by side on score, price, RERA and projected range.', path: '/tools/compare', available: true },
-      { slug: 'appreciation-calculator', title: 'Appreciation calculator', description: 'Test your own growth assumptions on an investment amount and holding period.', path: '/tools/appreciation-calculator', available: false },
+      { slug: 'appreciation-calculator', title: 'Appreciation calculator', description: 'Test your own growth assumptions on an investment amount and holding period.', path: '/tools/appreciation-calculator', available: true },
     ],
   },
 

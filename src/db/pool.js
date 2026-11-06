@@ -8,7 +8,18 @@ types.setTypeParser(1700, (v) => (v === null ? null : parseFloat(v)));
 types.setTypeParser(20, (v) => (v === null ? null : parseInt(v, 10)));
 types.setTypeParser(1082, (v) => v);
 
-const pool = new Pool({ connectionString: env.DATABASE_URL, max: 10 });
+const pool = new Pool({
+  connectionString: env.DATABASE_URL,
+  max: env.DB_POOL_MAX,
+  idleTimeoutMillis: 30_000,
+  connectionTimeoutMillis: 5_000,
+  statement_timeout: 15_000,
+  query_timeout: 20_000,
+  application_name: 'nextmillion-realty-api',
+});
+pool.on('error', (err) => {
+  if (!env.isTest) console.error('[postgres] idle client error', err.message);
+});
 
 const query = (text, params) => pool.query(text, params);
 

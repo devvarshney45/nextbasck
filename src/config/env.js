@@ -12,6 +12,7 @@ const bool = (def) =>
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
+  DB_POOL_MAX: z.coerce.number().int().min(2).max(50).default(10),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   PUBLIC_BASE_URL: z.string().url().default('http://localhost:3000'),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),

@@ -48,20 +48,26 @@ async function sendOn(channel, { userId, to, template, vars }) {
 /** Request confirmation: WhatsApp first, email fallback. Never throws. */
 async function sendRequestConfirmation({ userId, phone, email: emailAddr, reference, turnaround }) {
   const vars = { reference, turnaround };
+  let consent = { consent_contact: false, consent_whatsapp: false };
   try {
-    await sendOn('whatsapp', { userId, to: phone, template: 'request_confirmation', vars });
-    return { sent: true, channel: 'whatsapp' };
+    const { rows } = await pool.query('SELECT consent_contact, consent_whatsapp FROM users WHERE id=$1', [userId]);
+    consent = rows[0] || consent;
   } catch (_) {
-    if (emailAddr) {
-      try {
-        await sendOn('email', { userId, to: emailAddr, template: 'request_confirmation', vars });
-        return { sent: true, channel: 'email' };
-      } catch (__) {
-        /* fall through */
-      }
-    }
     return { sent: false, channel: null };
   }
+  if (consent.consent_whatsapp) {
+    try {
+      await sendOn('whatsapp', { userId, to: phone, template: 'request_confirmation', vars });
+      return { sent: true, channel: 'whatsapp' };
+    } catch (_) { /* email fallback below, if separately consented */ }
+  }
+  if (consent.consent_contact && emailAddr) {
+    try {
+      await sendOn('email', { userId, to: emailAddr, template: 'request_confirmation', vars });
+      return { sent: true, channel: 'email' };
+    } catch (_) { /* no channel succeeded */ }
+  }
+  return { sent: false, channel: null };
 }
 
 module.exports = { sendOn, sendRequestConfirmation, outboxes: { whatsapp: whatsapp.outbox, sms: sms.outbox, email: email.outbox } };

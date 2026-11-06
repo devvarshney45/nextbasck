@@ -1,6 +1,4 @@
--- NextMillion Realty core schema (Website Bible section 8)
 
--- ───────────────────────── Config (versioned) ─────────────────────────
 CREATE TABLE config (
   key         text        NOT NULL,
   version     integer     NOT NULL,

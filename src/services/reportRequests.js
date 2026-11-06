@@ -1,15 +1,4 @@
 'use strict';
-
-/**
- * Request a Builder Report Card (spec 6.2, 7.1, 7.2).
- *
- *   POST create  -> user + report request + lead created, one-time code sent         (status: requested)
- *   POST verify  -> code checked, phone verified, eligibility decided                (verified / awaiting_payment)
- *                   free Report Lite is claimed atomically: one per verified phone
- *                   WhatsApp confirmation (email fallback) with reference + turnaround
- *   GET status   -> confirmation page data (no personal data)
- */
-
 const crypto = require('crypto');
 const { pool, tx } = require('../db/pool');
 const config = require('./configService');

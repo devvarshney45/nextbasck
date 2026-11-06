@@ -1,11 +1,4 @@
 'use strict';
-
-/**
- * Versioned configuration (spec section 8 "Config", sections 6.6 / 9).
- * Score weights, grade bands, prices and rules live here, never in code.
- * Every change creates a new version and an audit log entry.
- */
-
 const { z } = require('zod');
 const { pool, tx } = require('../db/pool');
 const { audit } = require('./audit');

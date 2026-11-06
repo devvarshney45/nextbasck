@@ -1,7 +1,7 @@
 {
   "name": "nextmillion-realty-backend",
   "version": "1.0.0",
-  "description": "NextMillion Realty backend API (pages 6.1 to 6.9 of the Website Bible)",
+  "description": "NextMillion Realty public website API (PRD sections 6.1-6.17; admin backend excluded)",
   "main": "index.js",
   "private": true,
   "engines": {
@@ -12,7 +12,8 @@
     "dev": "node --watch index.js",
     "migrate": "node src/db/migrate.js",
     "seed": "node src/db/seed.js",
-    "test": "node --test --test-concurrency=1 test/*.test.js"
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "check": "node --check index.js && find src test -name \"*.js\" -print0 | xargs -0 -n1 node --check"
   },
   "dependencies": {
     "cors": "^2.8.6",

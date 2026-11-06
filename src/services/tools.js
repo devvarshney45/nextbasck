@@ -11,7 +11,7 @@ async function toolsList() {
     title: t.title,
     description: t.description,
     path: t.path,
-    available: t.available !== false,
+    available: t.slug === 'appreciation-calculator' || t.available !== false,
   }));
 }
 

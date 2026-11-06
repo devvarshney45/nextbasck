@@ -17,19 +17,26 @@ function createApp() {
   app.use(
     cors({
       origin: (origin, cb) => cb(null, !origin || env.corsOrigins.includes(origin)),
-      methods: ['GET', 'POST', 'OPTIONS'],
+      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
       maxAge: 600,
     })
   );
   app.use(express.json({ limit: '32kb' }));
 
-  app.get('/health', async (_req, res) => {
+  app.get('/health/live', (_req, res) => res.json({ status: 'ok' }));
+
+  app.get('/health/ready', async (_req, res) => {
     try {
       await pool.query('SELECT 1');
       res.json({ status: 'ok' });
     } catch (_) {
       res.status(503).json({ status: 'down' });
     }
+  });
+
+  app.get('/health', async (_req, res) => {
+    try { await pool.query('SELECT 1'); res.json({ status: 'ok' }); }
+    catch (_) { res.status(503).json({ status: 'down' }); }
   });
 
   app.use('/api', limits.general, require('./routes'));
