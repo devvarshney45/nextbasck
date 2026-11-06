@@ -36,6 +36,14 @@ const schema = z.object({
   SMTP_URL: z.string().optional().default(''),
   EMAIL_FROM: z.string().default('NextMillion Realty <no-reply@example.com>'),
 
+  RAZORPAY_KEY_ID: z.string().optional().default(''),
+  RAZORPAY_KEY_SECRET: z.string().optional().default(''),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional().default(''),
+  RAZORPAY_ENV: z.enum(['test', 'live']).default('test'),
+
+  REPORTS_STORAGE_PATH: z.string().optional().default(''),
+  REPORT_DOWNLOAD_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(900),
+
   RATE_LIMIT_ENABLED: bool(true),
 });
 
@@ -62,7 +70,13 @@ if (env.isProd) {
   if (env.WHATSAPP_PROVIDER === 'meta' && (!env.WHATSAPP_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID))
     problems.push('WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID are required for meta');
   if (!env.RATE_LIMIT_ENABLED) problems.push('RATE_LIMIT_ENABLED must be true');
-  if (/change-me|dev-only/i.test(env.OTP_SECRET)) problems.push('OTP_SECRET is still a placeholder');
+  if (/change-me|dev-only|replace-with/i.test(env.OTP_SECRET)) problems.push('OTP_SECRET is still a placeholder');
+  if (!env.RAZORPAY_KEY_ID || /placeholder|change-me/i.test(env.RAZORPAY_KEY_ID))
+    problems.push('RAZORPAY_KEY_ID is required for production');
+  if (!env.RAZORPAY_KEY_SECRET || /placeholder|change-me/i.test(env.RAZORPAY_KEY_SECRET))
+    problems.push('RAZORPAY_KEY_SECRET is required for production');
+  if (!env.RAZORPAY_WEBHOOK_SECRET || /placeholder|change-me/i.test(env.RAZORPAY_WEBHOOK_SECRET))
+    problems.push('RAZORPAY_WEBHOOK_SECRET is required for production');
   if (problems.length) {
     throw new Error(`Unsafe production configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
   }

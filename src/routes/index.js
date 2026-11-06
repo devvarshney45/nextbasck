@@ -8,6 +8,8 @@ router.use(require('./listings'));
 router.use(require('./builders'));
 router.use(require('./tools'));
 router.use(require('./publicPages'));
+router.use(require('./payments'));
+router.use(require('./reports'));
 router.use(require('./account'));
 
 module.exports = router;

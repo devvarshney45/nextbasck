@@ -122,4 +122,39 @@ module.exports = {
     independence_summary: { title: 'Independent by design', summary: 'No paid listings, no commissions. Ratings change only when evidence changes.', path: '/independence-policy' },
     final_cta: { headline: 'Ready to know before you buy?', label: 'Get free report', path: '/request-report' },
   },
+
+  sample_report: {
+    title: 'NextMillion Sample Builder Report Card',
+    description: 'A complete, fully sourced demonstration evaluation of a representative Gurgaon luxury residential project across all six intelligence layers.',
+    version: '1.0',
+    published_at: '2026-10-27T00:00:00.000Z',
+    project: {
+      name: 'Alpha Horizon Towers',
+      developer: 'Alpha Infrastructure Developers',
+      micro_market: 'Dwarka Expressway, Gurgaon',
+      rera_number: 'HRERA-PKL-GGM-1234-2024',
+    },
+    scores: {
+      total: 84.5,
+      grade: 'A',
+      layers: {
+        builder: 88,
+        price: 80,
+        rera: 92,
+        market: 78,
+        investment: 76,
+        digital: 85,
+      },
+    },
+    projected_appreciation: {
+      conservative_annual_pct: 6.5,
+      base_annual_pct: 9.2,
+      optimistic_annual_pct: 12.8,
+      horizon_years: 5,
+    },
+    download: {
+      path: '/api/sample-report/download',
+      format: 'PDF',
+    },
+  },
 };

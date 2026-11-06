@@ -86,6 +86,55 @@ async function seedDemo() {
       );
       await c.query(`INSERT INTO evidence_items (subject_type, subject_id, layer, fact, source_id, source_url, date, verified_by) VALUES ('project',$1,'rera','Demo fact for the paid report.',$2,'https://example.com/demo-source',$3,'demo analyst')`, [id, srcRera, daysAgo(15)]);
     }
+
+    // CMS Pages (PRD 6.16)
+    const pages = [
+      { slug: 'methodology', title: 'NextMillion Methodology', excerpt: 'How we evaluate builders and projects across six evidence layers.', body: 'The NextMillion Score synthesises six layers of evidence into a 100-point index. Every fact is verified against official records.' },
+      { slug: 'independence-policy', title: 'Independence Policy', excerpt: 'Our strict wall between developer commercial services and independent ratings.', body: 'NextMillion accepts no paid listings, commissions or ranking overrides. Ratings change only when evidence changes.' },
+      { slug: 'about', title: 'About NextMillion Realty', excerpt: 'Real estate intelligence for your next million in Gurgaon.', body: 'NextMillion is an independent real estate intelligence platform built for homebuyers, NRIs, and serious real estate investors in Gurgaon.' },
+      { slug: 'developers', title: 'Marketing Efforts Audit for Developers', excerpt: 'Objective marketing and disclosure audits for developers, strictly walled off from ratings.', body: 'Our developer audit program examines disclosure accuracy and public marketing compliance. It has zero influence on project scores.' },
+      { slug: 'privacy', title: 'Privacy Policy', excerpt: 'How NextMillion collects, protects and handles your data.', body: 'We collect phone numbers and optional contact details solely to deliver report cards and account services. We never sell your personal data.' },
+      { slug: 'terms', title: 'Terms of Service', excerpt: 'Terms governing the use of NextMillion Realty tools, reports and intelligence.', body: 'All appreciation figures and score analyses are independent estimates for informational purposes and do not constitute investment advice.' },
+      { slug: 'disclaimer', title: 'Investment Disclaimer', excerpt: 'Standard disclaimer regarding projections, estimates and investment risks.', body: 'All appreciation figures are projections based on stated assumptions. They are estimates, not guarantees, and not investment advice. Users should verify every detail independently.' },
+    ];
+
+    for (const p of pages) {
+      await c.query(
+        `INSERT INTO articles (slug, type, title, excerpt, body, access_level, status, published_at)
+         VALUES ($1, 'page', $2, $3, $4, 'free', 'published', now())
+         ON CONFLICT (slug) DO UPDATE SET title = EXCLUDED.title, body = EXCLUDED.body`,
+        [p.slug, p.title, p.excerpt, p.body]
+      );
+    }
+
+    // Magazine issues and sample articles (PRD 6.12)
+    const issueRes = await c.query(
+      `INSERT INTO magazine_issues (slug, title, summary, cover_image_url, contents, access_level, is_published, published_at)
+       VALUES ('gurgaon-q4-2026', 'NextMillion Quarterly - Q4 2026', 'The Gurgaon Infrastructure & Appreciation Outlook: Dwarka Expressway vs SPR.', 'https://nextmillion.test/images/mag_q4_2026.jpg', '["Dwarka Expressway Corridor Analysis", "Builder Delivery Scorecard 2026", "The True Cost of Delays"]'::jsonb, 'free', true, now())
+       ON CONFLICT (slug) DO UPDATE SET title = EXCLUDED.title RETURNING id`
+    );
+    const issueId = issueRes.rows[0].id;
+
+    await c.query(
+      `INSERT INTO articles (issue_id, slug, type, topic, title, excerpt, body, access_level, status, published_at)
+       VALUES ($1, 'dwarka-expressway-deep-dive', 'magazine', 'infrastructure', 'Dwarka Expressway: The Infrastructure Deep Dive', 'Examining real occupancy vs speculative supply.', 'Comprehensive corridor analysis with sourced price histories.', 'free', 'published', now())
+       ON CONFLICT (slug) DO UPDATE SET title = EXCLUDED.title`,
+      [issueId]
+    );
+
+    // Ask the Founder Q&A (PRD 6.13)
+    const answerArticle = (await c.query(
+      `INSERT INTO articles (slug, type, topic, title, excerpt, body, access_level, status, published_at)
+       VALUES ('founder-answer-nri-investment', 'founder_answer', 'nri', 'Should NRIs invest in Dwarka Expressway pre-launches?', 'Our founder breaks down pre-launch risks vs ready inventory.', 'When evaluating pre-launches, RERA approval is the minimum baseline. Never accept builder allotment letters without verified escrow registrations.', 'free', 'published', now())
+       ON CONFLICT (slug) DO UPDATE SET title = EXCLUDED.title RETURNING id`
+    )).rows[0].id;
+
+    await c.query(
+      `INSERT INTO founder_questions (name, email, topic, question, consent_publish, status, answer_article_id)
+       VALUES ('Rahul Sharma', 'rahul@example.com', 'nri', 'As an NRI in Singapore, is Dwarka Expressway still a good investment?', true, 'answered', $1)`,
+      [answerArticle]
+    );
+
     await c.query('COMMIT');
   } catch (e) {
     await c.query('ROLLBACK');

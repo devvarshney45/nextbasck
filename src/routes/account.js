@@ -12,9 +12,17 @@ const { noStore } = require('../middleware/cache');
 const limits = require('../middleware/rateLimit');
 const { verifyToken } = require('../middleware/captcha');
 const notifications = require('../services/notifications');
+const config = require('../services/configService');
 
 const hash = (value) => crypto.createHmac('sha256', env.OTP_SECRET).update(value).digest('hex');
 const safeEqual = (a,b) => { const x=Buffer.from(a,'hex'); const y=Buffer.from(b,'hex'); return x.length===y.length && crypto.timingSafeEqual(x,y); };
+
+function maskEmail(email) {
+  if (!email || !email.includes('@')) return email;
+  const [local, domain] = email.split('@');
+  if (local.length <= 2) return `${local[0]}*@${domain}`;
+  return `${local[0]}${'*'.repeat(Math.max(1, local.length - 2))}${local[local.length - 1]}@${domain}`;
+}
 
 async function requireUser(req, _res, next) {
   try {
@@ -43,11 +51,18 @@ router.post('/auth/otp/request', limits.verify, noStore, validate({ body: z.obje
   const existing=await pool.query('SELECT id,deleted_at FROM users WHERE phone=$1',[phone]);
   if (existing.rows[0]?.deleted_at) throw E.conflict('This phone number belongs to a deleted account. Contact support if you need help.','ACCOUNT_DELETED');
   if (!existing.rows[0] && !b.name) throw E.badRequest('Name is required when creating a new account.','NAME_REQUIRED');
-  const recent=await pool.query(`SELECT count(*)::int AS count,max(created_at) AS last_at FROM account_auth_challenges
-    WHERE phone=$1 AND created_at>now()-interval '1 hour'`,[phone]);
-  if (recent.rows[0].count>=5) throw E.tooMany('Too many codes requested. Try again later.','OTP_SEND_LIMIT');
-  const last=recent.rows[0].last_at;
-  if(last && Date.now()-new Date(last).getTime()<60_000) throw E.tooMany('Please wait one minute before requesting another code.','OTP_COOLDOWN');
+  const rules = await config.get('request_rules');
+  const recent = await pool.query(
+    `SELECT count(*)::int AS count, max(created_at) AS last_at FROM account_auth_challenges
+     WHERE phone=$1 AND created_at > now() - make_interval(mins => $2)`,
+    [phone, rules.otp_window_minutes || 60]
+  );
+  if (recent.rows[0].count >= (rules.otp_max_sends_per_window || 5)) throw E.tooMany('Too many codes requested. Try again later.', 'OTP_SEND_LIMIT');
+  const last = recent.rows[0].last_at;
+  if (last && (rules.otp_resend_cooldown_seconds || 0) > 0) {
+    const waitMs = rules.otp_resend_cooldown_seconds * 1000 - (Date.now() - new Date(last).getTime());
+    if (waitMs > 0) throw E.tooMany(`Please wait ${Math.ceil(waitMs / 1000)} seconds before requesting another code.`, 'OTP_COOLDOWN');
+  }
   const code=String(crypto.randomInt(0,1_000_000)).padStart(6,'0');
   await pool.query('UPDATE account_auth_challenges SET consumed_at=now() WHERE phone=$1 AND consumed_at IS NULL',[phone]);
   const challenge=await pool.query(`INSERT INTO account_auth_challenges(phone,code_hash,expires_at,name,user_type,consent_contact,consent_whatsapp)
@@ -82,7 +97,106 @@ router.post('/auth/otp/verify', limits.verify, noStore, validate({ body:z.object
   res.json({ token, token_type:'Bearer', expires_at:result.expires_at, user_id:result.user_id });
 });
 
-router.use(requireUser);
+// Email magic link login / signup (spec 6.17)
+router.post('/auth/magic-link/request', limits.verify, noStore, validate({
+  body: z.object({
+    email: z.string().trim().toLowerCase().email().max(160),
+    name: z.string().trim().min(2).max(100).optional(),
+    user_type: z.enum(['buyer', 'investor', 'nri', 'developer']).optional(),
+    captcha_token: z.string().optional(),
+  })
+}), async (req, res) => {
+  const b = req.valid.body;
+  if (!(await verifyToken(b.captcha_token, req.ip))) throw E.badRequest('Please complete the bot check and try again.', 'CAPTCHA_FAILED');
+
+  const existing = await pool.query('SELECT id, deleted_at FROM users WHERE lower(email)=$1', [b.email]);
+  if (existing.rows[0]?.deleted_at) throw E.conflict('This email belongs to a deleted account. Contact support if you need help.', 'ACCOUNT_DELETED');
+
+  const rules = await config.get('request_rules');
+  const recent = await pool.query(
+    `SELECT count(*)::int AS count, max(created_at) AS last_at FROM account_auth_challenges
+     WHERE lower(email)=$1 AND challenge_type='magic_link' AND created_at > now() - interval '1 hour'`,
+    [b.email]
+  );
+  if (recent.rows[0].count >= (rules.otp_max_sends_per_window || 5)) throw E.tooMany('Too many login links requested. Try again later.', 'LINK_SEND_LIMIT');
+  const last = recent.rows[0].last_at;
+  if (last && (rules.otp_resend_cooldown_seconds || 0) > 0) {
+    const waitMs = rules.otp_resend_cooldown_seconds * 1000 - (Date.now() - new Date(last).getTime());
+    if (waitMs > 0) throw E.tooMany('Please wait before requesting another link.', 'LINK_COOLDOWN');
+  }
+
+  const token = crypto.randomBytes(32).toString('base64url');
+  await pool.query("UPDATE account_auth_challenges SET consumed_at=now() WHERE lower(email)=$1 AND challenge_type='magic_link' AND consumed_at IS NULL", [b.email]);
+
+  const challenge = await pool.query(
+    `INSERT INTO account_auth_challenges(phone, email, challenge_type, code_hash, expires_at, name, user_type, consent_contact)
+     VALUES('email:' || $1, $1, 'magic_link', $2, now() + interval '15 minutes', $3, $4, true) RETURNING id`,
+    [b.email, hash(`magic:${b.email}:${token}`), b.name || null, b.user_type || null]
+  );
+
+  const verifyUrl = `${env.PUBLIC_BASE_URL}/login/verify?token=${token}&email=${encodeURIComponent(b.email)}`;
+  try {
+    await notifications.sendOn('email', {
+      to: b.email,
+      template: 'otp',
+      vars: { code: verifyUrl, minutes: 15 },
+    });
+  } catch (_) {
+    await pool.query('UPDATE account_auth_challenges SET consumed_at=now() WHERE id=$1', [challenge.rows[0].id]);
+    throw E.unavailable('Could not send the sign-in email. Please try again.', 'EMAIL_SEND_FAILED');
+  }
+
+  res.status(202).json({
+    email: maskEmail(b.email),
+    expires_in_seconds: 900,
+    resend_after_seconds: 60,
+    message: 'Check your email for the sign-in link.',
+  });
+});
+
+router.post('/auth/magic-link/verify', limits.verify, noStore, validate({
+  body: z.object({
+    token: z.string().min(20).max(128),
+    email: z.string().trim().toLowerCase().email().max(160),
+  })
+}), async (req, res) => {
+  const b = req.valid.body;
+  const { rows } = await pool.query(
+    `SELECT * FROM account_auth_challenges
+     WHERE lower(email)=$1 AND challenge_type='magic_link' AND consumed_at IS NULL AND expires_at > now()`,
+    [b.email]
+  );
+  const ch = rows[0];
+  if (!ch) throw E.badRequest('This sign-in link is invalid or has expired.', 'LINK_INVALID');
+
+  if (!safeEqual(ch.code_hash, hash(`magic:${b.email}:${b.token}`))) {
+    throw E.badRequest('Invalid sign-in token.', 'LINK_INVALID');
+  }
+
+  const sessionToken = crypto.randomBytes(32).toString('base64url');
+  const result = await tx(async (client) => {
+    await client.query('UPDATE account_auth_challenges SET consumed_at=now() WHERE id=$1', [ch.id]);
+    let user = await client.query('SELECT id, phone FROM users WHERE lower(email)=$1 AND deleted_at IS NULL FOR UPDATE', [b.email]);
+    if (!user.rows[0]) {
+      const dummyPhone = `email:${crypto.randomBytes(8).toString('hex')}`;
+      user = await client.query(
+        `INSERT INTO users(name, phone, email, user_type, consent_contact, consent_whatsapp, consent_at)
+         VALUES($1, $2, $3, $4, true, false, now()) RETURNING id`,
+        [ch.name || 'User', dummyPhone, b.email, ch.user_type || 'buyer']
+      );
+    }
+    const session = await client.query(
+      `INSERT INTO user_sessions(user_id, token_hash, expires_at)
+       VALUES($1, $2, now() + interval '30 days') RETURNING expires_at`,
+      [user.rows[0].id, hash(sessionToken)]
+    );
+    return { user_id: user.rows[0].id, expires_at: session.rows[0].expires_at };
+  });
+
+  res.json({ token: sessionToken, token_type: 'Bearer', expires_at: result.expires_at, user_id: result.user_id });
+});
+
+router.use('/account', requireUser);
 router.get('/account/me', noStore, (req,res)=>res.json({ user:{ id:req.user.id,name:req.user.name,phone:maskPhone(req.user.phone),phone_verified:Boolean(req.user.phone_verified_at),email:req.user.email,user_type:req.user.user_type,consent_contact:req.user.consent_contact,consent_whatsapp:req.user.consent_whatsapp,communication_preferences:req.user.communication_preferences } }));
 router.patch('/account/me', noStore, validate({body:z.object({name:z.string().trim().min(2).max(100).optional(),email:z.string().trim().email().max(160).nullable().optional(),user_type:z.enum(['buyer','investor','nri','developer']).optional(),communication_preferences:z.record(z.string(),z.boolean()).optional(),consent_contact:z.boolean().optional(),consent_whatsapp:z.boolean().optional()}).refine(v=>Object.keys(v).length>0)}),async(req,res)=>{
   const b=req.valid.body; const {rows}=await pool.query(`UPDATE users SET name=COALESCE($2,name),email=CASE WHEN $3::boolean THEN $4 ELSE email END,user_type=COALESCE($5,user_type),communication_preferences=COALESCE($6,communication_preferences),consent_contact=COALESCE($7,consent_contact),consent_whatsapp=COALESCE($8,consent_whatsapp),consent_at=CASE WHEN $7 IS NOT NULL OR $8 IS NOT NULL THEN now() ELSE consent_at END,updated_at=now() WHERE id=$1 RETURNING id,name,email,user_type,communication_preferences,consent_contact,consent_whatsapp`,[req.user.id,b.name||null,Object.hasOwn(b,'email'),b.email??null,b.user_type||null,b.communication_preferences?JSON.stringify(b.communication_preferences):null,b.consent_contact??null,b.consent_whatsapp??null]);
@@ -106,10 +220,55 @@ router.get('/account/reports/:reference', noStore, validate({params:z.object({re
   res.json(rows[0]);
 });
 
+router.get('/account/reports/:reference/download', noStore, validate({
+  params: z.object({ reference: z.string().regex(/^[A-Z0-9-]{6,40}$/i) }),
+  query: z.object({ stream: z.enum(['true', 'false']).optional() })
+}), async (req, res) => {
+  const { rows: reqRows } = await pool.query(
+    `SELECT rr.id, rr.reference, rr.status, r.id AS report_id, r.published_at
+     FROM report_requests rr
+     LEFT JOIN reports r ON r.request_id = rr.id AND r.published_at IS NOT NULL
+     WHERE rr.reference=$1 AND rr.user_id=$2
+     ORDER BY r.version DESC LIMIT 1`,
+    [req.valid.params.reference, req.user.id]
+  );
+  const r = reqRows[0];
+  if (!r) throw E.notFound('Report request not found.', 'REQUEST_NOT_FOUND');
+  if (!r.report_id) {
+    throw E.conflict('Your report is still being prepared and will be available once ready.', 'REPORT_NOT_READY');
+  }
+
+  const reportsSvc = require('../services/reports');
+  if (req.valid.query.stream === 'true') {
+    const file = await reportsSvc.getReportDownload(r.report_id);
+    res.set({
+      'Content-Type': file.contentType,
+      'Content-Disposition': `attachment; filename="${file.filename}"`,
+      'Content-Length': file.size,
+    });
+    return res.send(file.buffer);
+  }
+
+  const token = reportsSvc.createDownloadToken(r.report_id, 900);
+  const downloadUrl = `${env.PUBLIC_BASE_URL}/api/reports/${r.report_id}/download?token=${token}`;
+  res.json({
+    report_id: r.report_id,
+    download_url: downloadUrl,
+    expires_in_seconds: 900,
+    expires_at: new Date(Date.now() + 900000).toISOString(),
+  });
+});
+
 router.get('/account/payments', noStore, async(req,res)=>{
-  const {rows}=await pool.query(`SELECT pay.id,pay.provider_order_id,pay.provider_payment_id,pay.amount_paise,pay.currency,pay.status,pay.receipt_number,pay.created_at,rr.reference
+  const {rows}=await pool.query(`SELECT pay.id,pay.provider_order_id,pay.provider_payment_id,pay.amount_paise,pay.currency,pay.status,pay.receipt_number,pay.invoice_number,pay.invoice_date,pay.billing_details,pay.refund_id,pay.refunded_at,pay.created_at,rr.reference
     FROM payments pay JOIN report_requests rr ON rr.id=pay.request_id WHERE rr.user_id=$1 ORDER BY pay.created_at DESC`,[req.user.id]);
   res.json({items:rows});
+});
+
+router.get('/account/payments/:id/invoice', noStore, validate({ params: z.object({ id: z.string().uuid() }) }), async (req, res) => {
+  const paymentsSvc = require('../services/payments');
+  const invoice = await paymentsSvc.getInvoice(req.valid.params.id, req.user.id);
+  res.json({ invoice });
 });
 router.get('/account/comparisons', noStore, async(req,res)=>{
   const {rows}=await pool.query('SELECT id,project_slugs,label,created_at FROM saved_comparisons WHERE user_id=$1 ORDER BY created_at DESC',[req.user.id]); res.json({items:rows});
