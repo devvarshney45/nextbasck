@@ -24,6 +24,8 @@ coverage/
 tmp/
 temp/
 *.tmp
+data/
+
 
 # Operating system files
 .DS_Store

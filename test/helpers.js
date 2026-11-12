@@ -14,6 +14,7 @@ const { pool } = require('../src/db/pool');
 const { migrate } = require('../src/db/migrate');
 const { seedConfig } = require('../src/db/seedConfig');
 const { seedDemo } = require('../src/db/seedDemo');
+const { seedAdmin } = require('../src/db/seedAdmin');
 const config = require('../src/services/configService');
 const notifications = require('../src/services/notifications');
 const { createApp } = require('../src/app');
@@ -22,6 +23,7 @@ async function resetDb({ demo = true } = {}) {
   await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate();
   await seedConfig();
+  await seedAdmin();
   if (demo) await seedDemo();
   config.invalidate();
 }
@@ -53,4 +55,4 @@ const validBody = (over = {}) => ({
   ...over,
 });
 
-module.exports = { resetDb, app, pool, newPhone, lastCode, relaxOtpLimits, validBody, config, notifications };
+module.exports = { resetDb, app, pool, newPhone, lastCode, relaxOtpLimits, validBody, config, notifications, seedAdmin };

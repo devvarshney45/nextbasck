@@ -39,6 +39,20 @@ function createApp() {
     catch (_) { res.status(503).json({ status: 'down' }); }
   });
 
+  const seo = require('./services/seo');
+  app.get('/sitemap.xml', async (_req, res, next) => {
+    try {
+      const xml = await seo.generateSitemapXml();
+      res.set('Content-Type', 'application/xml; charset=utf-8');
+      res.send(xml);
+    } catch (err) { next(err); }
+  });
+
+  app.get('/robots.txt', (_req, res) => {
+    res.set('Content-Type', 'text/plain; charset=utf-8');
+    res.send(seo.generateRobotsTxt());
+  });
+
   app.use('/api', limits.general, require('./routes'));
   app.use(notFoundHandler);
   app.use(errorHandler);

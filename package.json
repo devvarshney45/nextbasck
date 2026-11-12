@@ -1,7 +1,7 @@
 {
   "name": "nextmillion-realty-backend",
   "version": "1.0.0",
-  "description": "NextMillion Realty public website API (PRD sections 6.1-6.17; admin backend excluded)",
+  "description": "NextMillion Realty backend API — customer website (PRD sections 6.1-6.17) and Admin Console (PRD section 12, modules 1-11)",
   "main": "index.js",
   "private": true,
   "engines": {
@@ -12,6 +12,7 @@
     "dev": "node --watch index.js",
     "migrate": "node src/db/migrate.js",
     "seed": "node src/db/seed.js",
+    "maintenance": "node scripts/maintenance.js",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "check": "node scripts/check.js"
   },
