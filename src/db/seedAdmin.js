@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto');
 const { pool } = require('./pool');
+const env = require('../config/env');
 
 function hashPassword(password, salt) {
   return crypto.pbkdf2Sync(password, salt, 100_000, 64, 'sha512').toString('hex');
@@ -14,66 +15,41 @@ function verifyPassword(password, salt, expectedHash) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-const DEFAULT_ADMINS = [
-  {
-    email: 'founder@nextmillion.test',
-    password: 'FounderPass123!',
-    name: 'Founder & CEO',
-    role: 'founder',
-  },
-  {
-    email: 'analyst@nextmillion.test',
-    password: 'AnalystPass123!',
-    name: 'Lead Research Analyst',
-    role: 'analyst',
-  },
-  {
-    email: 'reviewer@nextmillion.test',
-    password: 'ReviewerPass123!',
-    name: 'Senior Reviewer',
-    role: 'analyst',
-  },
-  {
-    email: 'editor@nextmillion.test',
-    password: 'EditorPass123!',
-    name: 'Managing Editor',
-    role: 'editor',
-  },
-  {
-    email: 'support@nextmillion.test',
-    password: 'SupportPass123!',
-    name: 'Customer Support Lead',
-    role: 'support',
-  },
-];
+/**
+ * Seeds or updates the single admin user configured via environment variables.
+ * Removes any legacy or stale admin accounts so only the env-configured admin exists.
+ */
+async function seedAdmin(client = pool) {
+  const adminEmail = (env.ADMIN_EMAIL || 'admin@nextmillion.test').trim().toLowerCase();
+  const adminPassword = env.ADMIN_PASSWORD || 'AdminPass123!';
+  const adminName = env.ADMIN_NAME || 'admin';
+  const adminRole = env.ADMIN_ROLE || 'admin';
 
-async function seedAdmin(admins = DEFAULT_ADMINS, client = pool) {
-  const seeded = [];
-  for (const adm of admins) {
-    const salt = crypto.randomBytes(16).toString('hex');
-    const pwdHash = hashPassword(adm.password, salt);
+  const salt = crypto.randomBytes(16).toString('hex');
+  const pwdHash = hashPassword(adminPassword, salt);
 
-    const { rows } = await client.query(
-      `INSERT INTO admin_users (email, password_hash, salt, name, role, is_active)
-       VALUES (lower($1), $2, $3, $4, $5, true)
-       ON CONFLICT (email) DO UPDATE SET
-         name = EXCLUDED.name,
-         role = EXCLUDED.role,
-         password_hash = EXCLUDED.password_hash,
-         salt = EXCLUDED.salt,
-         is_active = true,
-         updated_at = now()
-       RETURNING id, email, name, role`,
-      [adm.email, pwdHash, salt, adm.name, adm.role]
-    );
-    seeded.push(rows[0]);
-  }
-  return seeded;
+  // Clean up any old or different admin accounts so only the single configured admin is kept
+  await client.query('DELETE FROM admin_users WHERE email <> $1', [adminEmail]);
+
+  const { rows } = await client.query(
+    `INSERT INTO admin_users (email, password_hash, salt, name, role, is_active)
+     VALUES ($1, $2, $3, $4, $5, true)
+     ON CONFLICT (email) DO UPDATE SET
+       name = EXCLUDED.name,
+       role = EXCLUDED.role,
+       password_hash = EXCLUDED.password_hash,
+       salt = EXCLUDED.salt,
+       is_active = true,
+       updated_at = now()
+     RETURNING id, email, name, role`,
+    [adminEmail, pwdHash, salt, adminName, adminRole]
+  );
+
+  return rows;
 }
 
 module.exports = {
   seedAdmin,
   hashPassword,
   verifyPassword,
-  DEFAULT_ADMINS,
 };

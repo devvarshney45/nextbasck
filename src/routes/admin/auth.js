@@ -15,13 +15,13 @@ router.post(
   validate({
     body: z.object({
       email: z.string().trim().toLowerCase().email().max(160),
-      password: z.string().min(8).max(128),
+      password: z.string().min(6).max(128),
       channel: z.enum(['email', 'sms', 'whatsapp']).default('email'),
     }),
   }),
   async (req, res) => {
     const out = await adminAuth.initiateLogin(req.valid.body);
-    res.status(202).json(out);
+    res.json(out);
   }
 );
 

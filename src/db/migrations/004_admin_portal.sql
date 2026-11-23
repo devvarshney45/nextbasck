@@ -7,11 +7,13 @@ CREATE TABLE IF NOT EXISTS admin_users (
   password_hash text NOT NULL,
   salt          text NOT NULL,
   name          text NOT NULL,
-  role          text NOT NULL CHECK (role IN ('founder', 'analyst', 'editor', 'support')),
+  role          text NOT NULL CHECK (role IN ('admin', 'founder', 'analyst', 'editor', 'support')),
   is_active     boolean NOT NULL DEFAULT true,
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE admin_users DROP CONSTRAINT IF EXISTS admin_users_role_check;
+ALTER TABLE admin_users ADD CONSTRAINT admin_users_role_check CHECK (role IN ('admin', 'founder', 'analyst', 'editor', 'support'));
 CREATE INDEX IF NOT EXISTS admin_users_role_idx ON admin_users (role) WHERE is_active;
 
 CREATE TABLE IF NOT EXISTS admin_2fa_challenges (

@@ -28,7 +28,7 @@ async function requireAdmin(req, _res, next) {
 
 /**
  * Middleware factory: Enforces allowed admin roles.
- * 'founder' role is automatically permitted unless explicitly excluded.
+ * 'admin' and 'founder' roles are automatically permitted for all operations unless explicitly excluded.
  */
 function requireRole(...allowedRoles) {
   return (req, _res, next) => {
@@ -37,7 +37,7 @@ function requireRole(...allowedRoles) {
     }
 
     const role = req.admin.role;
-    if (role === 'founder' || allowedRoles.includes(role)) {
+    if (role === 'admin' || role === 'founder' || allowedRoles.includes(role)) {
       return next();
     }
 

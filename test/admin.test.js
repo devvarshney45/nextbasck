@@ -8,6 +8,10 @@ const { pool } = require('../src/db/pool');
 before(async () => {
   await h.resetDb();
   await h.relaxOtpLimits();
+  await h.createStaffUser({ email: 'analyst@nextmillion.test', password: 'AnalystPass123!', role: 'analyst', name: 'Analyst' });
+  await h.createStaffUser({ email: 'reviewer@nextmillion.test', password: 'ReviewerPass123!', role: 'analyst', name: 'Reviewer' });
+  await h.createStaffUser({ email: 'editor@nextmillion.test', password: 'EditorPass123!', role: 'editor', name: 'Editor' });
+  await h.createStaffUser({ email: 'support@nextmillion.test', password: 'SupportPass123!', role: 'support', name: 'Support' });
 });
 after(() => pool.end());
 
@@ -41,7 +45,9 @@ const del = (path, token) => {
  */
 async function loginAdmin(email, password) {
   const res1 = await post('/api/admin/auth/login', { email, password });
-  assert.equal(res1.status, 202);
+  if (res1.body.token) {
+    return res1.body.token;
+  }
   const challengeId = res1.body.challenge_id;
   const code = res1.body.code;
   assert.ok(code, '2FA code must be found');
@@ -51,58 +57,64 @@ async function loginAdmin(email, password) {
   return res2.body.token;
 }
 
-test('12. Admin Auth & 2FA: full authentication lifecycle', async () => {
+test('12. Admin Auth: single-admin login from environment variables', async () => {
   // 1. Wrong password
   const badLogin = await post('/api/admin/auth/login', {
-    email: 'founder@nextmillion.test',
+    email: 'admin@nextmillion.test',
     password: 'WrongPassword!',
   });
   assert.equal(badLogin.status, 401);
 
-  // 2. Correct password issues 2FA challenge
+  // 2. Correct password directly returns active session token
   const goodLogin = await post('/api/admin/auth/login', {
-    email: 'founder@nextmillion.test',
-    password: 'FounderPass123!',
+    email: 'admin@nextmillion.test',
+    password: 'AdminPass123!',
   });
-  assert.equal(goodLogin.status, 202);
-  assert.ok(goodLogin.body.challenge_id);
-  assert.equal(goodLogin.body.user.role, 'founder');
+  assert.equal(goodLogin.status, 200);
+  assert.ok(goodLogin.body.token);
+  assert.equal(goodLogin.body.user.email, 'admin@nextmillion.test');
+  assert.equal(goodLogin.body.user.name, 'admin');
+  assert.equal(goodLogin.body.user.role, 'admin');
 
-  // 3. Incorrect 2FA code
+  // 3. 2FA endpoint verification test
   const bad2fa = await post('/api/admin/auth/2fa', {
     challenge_id: goodLogin.body.challenge_id,
     code: '000000',
   });
   assert.equal(bad2fa.status, 400);
 
-  // 4. Successful 2FA verification
-  const token = await loginAdmin('founder@nextmillion.test', 'FounderPass123!');
-  assert.ok(token);
+  const good2fa = await post('/api/admin/auth/2fa', {
+    challenge_id: goodLogin.body.challenge_id,
+    code: goodLogin.body.code,
+  });
+  assert.equal(good2fa.status, 200);
+  assert.ok(good2fa.body.token);
 
-  // 5. Auth /me
+  // 4. Auth /me
+  const token = goodLogin.body.token;
   const meRes = await get('/api/admin/auth/me', token);
   assert.equal(meRes.status, 200);
-  assert.equal(meRes.body.user.email, 'founder@nextmillion.test');
-  assert.equal(meRes.body.user.role, 'founder');
+  assert.equal(meRes.body.user.email, 'admin@nextmillion.test');
+  assert.equal(meRes.body.user.role, 'admin');
 
-  // 6. Logout
+  // 5. Logout
   const logoutRes = await post('/api/admin/auth/logout', {}, token);
   assert.equal(logoutRes.status, 204);
 
-  // 7. Subsequent request rejected
+  // 6. Subsequent request rejected
   const afterLogout = await get('/api/admin/auth/me', token);
   assert.equal(afterLogout.status, 401);
 });
 
 test('12. RBAC & Independence Wall: Role restrictions and Chinese Wall segregation', async () => {
-  const founderToken = await loginAdmin('founder@nextmillion.test', 'FounderPass123!');
+  const adminToken = await loginAdmin('admin@nextmillion.test', 'AdminPass123!');
   const analystToken = await loginAdmin('analyst@nextmillion.test', 'AnalystPass123!');
   const editorToken = await loginAdmin('editor@nextmillion.test', 'EditorPass123!');
   const supportToken = await loginAdmin('support@nextmillion.test', 'SupportPass123!');
 
-  // Founder has access to all modules
-  const fRequests = await get('/api/admin/requests', founderToken);
-  assert.equal(fRequests.status, 200);
+  // Admin has access to all modules
+  const aRequests = await get('/api/admin/requests', adminToken);
+  assert.equal(aRequests.status, 200);
 
   // Support has access to requests queue
   const sRequests = await get('/api/admin/requests', supportToken);
@@ -125,9 +137,9 @@ test('12. RBAC & Independence Wall: Role restrictions and Chinese Wall segregati
   assert.equal(aAudits.status, 403);
   assert.equal(aAudits.body.error.code, 'INDEPENDENCE_WALL_VIOLATION');
 
-  // Founder can access Developer Audit enquiries
-  const fAudits = await get('/api/admin/developer-audits', founderToken);
-  assert.equal(fAudits.status, 200);
+  // Admin can access Developer Audit enquiries
+  const admAudits = await get('/api/admin/developer-audits', adminToken);
+  assert.equal(admAudits.status, 200);
 });
 
 test('12. Module 1 Requests: Queue, details, assignment, notes, status transitions and free-exception', async () => {
@@ -315,7 +327,7 @@ test('12. Module 3 Reports: Queue, generation, ready transition and delivery via
 
 test('12. Module 4 Listings & Builders: Strict rejection of rank override fields & CRUD', async () => {
   const analystToken = await loginAdmin('analyst@nextmillion.test', 'AnalystPass123!');
-  const founderToken = await loginAdmin('founder@nextmillion.test', 'FounderPass123!');
+  const adminToken = await loginAdmin('admin@nextmillion.test', 'AdminPass123!');
 
   const { rows: mRows } = await pool.query('SELECT id FROM micro_markets LIMIT 1');
   const { rows: dRows } = await pool.query('SELECT id FROM developers LIMIT 1');
@@ -368,7 +380,7 @@ test('12. Module 4 Listings & Builders: Strict rejection of rank override fields
       rera_ids: ['HRERA-101'],
       headquarters: 'Gurgaon',
     },
-    founderToken
+    adminToken
   );
   assert.equal(newDev.status, 201);
 
@@ -390,7 +402,7 @@ test('12. Module 4 Listings & Builders: Strict rejection of rank override fields
 
 test('12. Module 5 Data Sources & Pricing Pulse: CRUD, manual price points and freshness health report', async () => {
   const analystToken = await loginAdmin('analyst@nextmillion.test', 'AnalystPass123!');
-  const founderToken = await loginAdmin('founder@nextmillion.test', 'FounderPass123!');
+  const adminToken = await loginAdmin('admin@nextmillion.test', 'AdminPass123!');
 
   // 1. Create data source
   const srcRes = await post(
@@ -401,7 +413,7 @@ test('12. Module 5 Data Sources & Pricing Pulse: CRUD, manual price points and f
       url: 'https://haryanarera.gov.in',
       freshness_days: 45,
     },
-    founderToken
+    adminToken
   );
   assert.equal(srcRes.status, 201);
   const srcId = srcRes.body.id;
@@ -490,7 +502,7 @@ test('12. Module 6 Content: Magazine issues, articles and Founder Q&A moderation
 
 test('12. Module 7 Enquiries: General queue vs walled-off Developer Audits', async () => {
   const supportToken = await loginAdmin('support@nextmillion.test', 'SupportPass123!');
-  const founderToken = await loginAdmin('founder@nextmillion.test', 'FounderPass123!');
+  const adminToken = await loginAdmin('admin@nextmillion.test', 'AdminPass123!');
 
   // Submit public general enquiry and developer audit enquiry
   await post('/api/magazine/copy-request', {
@@ -512,34 +524,34 @@ test('12. Module 7 Enquiries: General queue vs walled-off Developer Audits', asy
   assert.equal(gen.status, 200);
   assert.ok(gen.body.items.length >= 1);
 
-  // Founder sees developer audit
-  const audits = await get('/api/admin/developer-audits', founderToken);
+  // Admin sees developer audit
+  const audits = await get('/api/admin/developer-audits', adminToken);
   assert.equal(audits.status, 200);
   assert.ok(audits.body.items.length >= 1);
   assert.equal(audits.body.items[0].kind, 'developer_audit');
 });
 
 test('12. Module 8 Configuration: Versions, publishing, and score recomputation', async () => {
-  const founderToken = await loginAdmin('founder@nextmillion.test', 'FounderPass123!');
+  const adminToken = await loginAdmin('admin@nextmillion.test', 'AdminPass123!');
 
   // 1. List configurations
-  const cfgs = await get('/api/admin/config', founderToken);
+  const cfgs = await get('/api/admin/config', adminToken);
   assert.equal(cfgs.status, 200);
   assert.ok(Array.isArray(cfgs.body.items));
 
   // 2. View version history
-  const history = await get('/api/admin/config/prices/history', founderToken);
+  const history = await get('/api/admin/config/prices/history', adminToken);
   assert.equal(history.status, 200);
   assert.ok(history.body.history.length >= 1);
 
   // 3. Trigger recompute all
-  const recompute = await post('/api/admin/config/recompute-all', {}, founderToken);
+  const recompute = await post('/api/admin/config/recompute-all', {}, adminToken);
   assert.equal(recompute.status, 200);
   assert.ok(recompute.body.summary);
 });
 
 test('12. Module 9 Payments: List, details, and gateway refund', async () => {
-  const founderToken = await loginAdmin('founder@nextmillion.test', 'FounderPass123!');
+  const adminToken = await loginAdmin('admin@nextmillion.test', 'AdminPass123!');
 
   // Create and pay for a request
   const body = h.validBody({ report_type: 'full' });
@@ -564,29 +576,29 @@ test('12. Module 9 Payments: List, details, and gateway refund', async () => {
   assert.equal(vRes.status, 200);
 
   // 1. List payments in admin console
-  const list = await get(`/api/admin/payments?search=${ref}`, founderToken);
+  const list = await get(`/api/admin/payments?search=${ref}`, adminToken);
   assert.equal(list.status, 200);
   assert.equal(list.body.items.length, 1);
   const pId = list.body.items[0].id;
 
   // 2. View payment detail
-  const detail = await get(`/api/admin/payments/${pId}`, founderToken);
+  const detail = await get(`/api/admin/payments/${pId}`, adminToken);
   assert.equal(detail.status, 200);
   assert.equal(detail.body.id, pId);
   assert.ok(detail.body.invoice_data);
 
   // 3. Issue refund
-  const refund = await post(`/api/admin/payments/${pId}/refund`, { reason: 'Customer cancellation' }, founderToken);
+  const refund = await post(`/api/admin/payments/${pId}/refund`, { reason: 'Customer cancellation' }, adminToken);
   assert.equal(refund.status, 200);
   assert.equal(refund.body.status, 'refunded');
   assert.ok(refund.body.refund_id);
 });
 
 test('12. Module 10 Analytics & Module 11 Audit Log: Operational dashboard and activity audit search', async () => {
-  const founderToken = await loginAdmin('founder@nextmillion.test', 'FounderPass123!');
+  const adminToken = await loginAdmin('admin@nextmillion.test', 'AdminPass123!');
 
   // 1. Analytics Dashboard
-  const analytics = await get('/api/admin/analytics', founderToken);
+  const analytics = await get('/api/admin/analytics', adminToken);
   assert.equal(analytics.status, 200);
   assert.ok(analytics.body.funnel);
   assert.ok(analytics.body.revenue);
@@ -594,7 +606,7 @@ test('12. Module 10 Analytics & Module 11 Audit Log: Operational dashboard and a
   assert.ok(analytics.body.freshness_overview);
 
   // 2. Search Audit Log
-  const logs = await get('/api/admin/audit-logs', founderToken);
+  const logs = await get('/api/admin/audit-logs', adminToken);
   assert.equal(logs.status, 200);
   assert.ok(logs.body.items.length > 0);
   assert.ok(logs.body.items[0].actor);

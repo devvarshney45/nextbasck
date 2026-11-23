@@ -12,7 +12,9 @@ test.after(async () => {
 
 async function loginAdmin(email, password) {
   const res1 = await app().post('/api/admin/auth/login').send({ email, password });
-  assert.equal(res1.status, 202);
+  if (res1.body.token) {
+    return res1.body.token;
+  }
   const challengeId = res1.body.challenge_id;
   const code = res1.body.code;
   assert.ok(code, '2FA code must be returned in test mode');
@@ -66,11 +68,11 @@ test('14. SEO: /api/seo/structured-data returns schema.org JSON-LD for organizat
 });
 
 test('15. System Maintenance: diagnostics endpoint provides pool health and entity counters', async () => {
-  const founderToken = await loginAdmin('founder@nextmillion.test', 'FounderPass123!');
+  const adminToken = await loginAdmin('admin@nextmillion.test', 'AdminPass123!');
 
   const res = await app()
     .get('/api/admin/system/health')
-    .set('Authorization', `Bearer ${founderToken}`);
+    .set('Authorization', `Bearer ${adminToken}`);
 
   assert.equal(res.status, 200);
   assert.equal(res.body.status, 'healthy');
@@ -79,9 +81,11 @@ test('15. System Maintenance: diagnostics endpoint provides pool health and enti
   assert.ok(Number(res.body.database_entities.published_projects) >= 0);
 });
 
-test('15. System Maintenance: cleanup endpoint enforces founder role and purges expired artifacts', async () => {
+test('15. System Maintenance: cleanup endpoint enforces founder/admin role and purges expired artifacts', async () => {
+  const { createStaffUser } = require('./helpers');
+  await createStaffUser({ email: 'analyst@nextmillion.test', password: 'AnalystPass123!', role: 'analyst' });
   const analystToken = await loginAdmin('analyst@nextmillion.test', 'AnalystPass123!');
-  const founderToken = await loginAdmin('founder@nextmillion.test', 'FounderPass123!');
+  const adminToken = await loginAdmin('admin@nextmillion.test', 'AdminPass123!');
 
   // Analyst role is forbidden from triggering system maintenance
   const forbidden = await app()
@@ -89,10 +93,10 @@ test('15. System Maintenance: cleanup endpoint enforces founder role and purges 
     .set('Authorization', `Bearer ${analystToken}`);
   assert.equal(forbidden.status, 403);
 
-  // Founder executes maintenance run
+  // Admin executes maintenance run
   const res = await app()
     .post('/api/admin/system/maintenance')
-    .set('Authorization', `Bearer ${founderToken}`);
+    .set('Authorization', `Bearer ${adminToken}`);
 
   assert.equal(res.status, 200);
   assert.ok(res.body.purged);

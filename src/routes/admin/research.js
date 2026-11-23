@@ -244,7 +244,7 @@ router.post(
   }),
   async (req, res) => {
     const { subjectType, subjectId } = req.valid.params;
-    const canOverride = req.admin.role === 'founder' && req.valid.body.allow_self_review;
+    const canOverride = (req.admin.role === 'founder' || req.admin.role === 'admin') && req.valid.body.allow_self_review;
 
     const result = await adminResearch.publishResearchWorkspace({
       subjectType,

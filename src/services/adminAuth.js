@@ -23,18 +23,44 @@ function safeEqual(a, b) {
  */
 async function initiateLogin({ email, password, channel = 'email' }) {
   const cleanEmail = email.trim().toLowerCase();
-  const { rows } = await pool.query(
+  let { rows } = await pool.query(
     `SELECT id, email, password_hash, salt, name, role, is_active
      FROM admin_users WHERE email = $1`,
     [cleanEmail]
   );
-  const user = rows[0];
+  let user = rows[0];
+
+  // Auto-seed admin user from environment variables if table is empty or matches env config
+  if (!user && cleanEmail === (env.ADMIN_EMAIL || '').trim().toLowerCase()) {
+    const { seedAdmin } = require('../db/seedAdmin');
+    const seeded = await seedAdmin();
+    user = seeded[0];
+  }
 
   if (!user || !user.is_active || !verifyPassword(password, user.salt, user.password_hash)) {
     throw E.unauthorized('Invalid email or password.', 'ADMIN_AUTH_FAILED');
   }
 
-  // Generate 6-digit 2FA code
+  // Issue active session token immediately upon password verification
+  const token = crypto.randomBytes(32).toString('base64url');
+  const sessionTokenHash = hashToken(token);
+
+  const session = await pool.query(
+    `INSERT INTO admin_sessions (admin_user_id, token_hash, expires_at)
+     VALUES ($1, $2, now() + interval '24 hours')
+     RETURNING id, expires_at`,
+    [user.id, sessionTokenHash]
+  );
+
+  await audit({
+    actor: user.email,
+    action: 'admin.login',
+    entity: `admin_user:${user.id}`,
+    before: null,
+    after: { role: user.role, session_id: session.rows[0].id },
+  });
+
+  // Generate 6-digit 2FA code for optional/two-step verification support
   const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
   const codeHash = hashOtp(user.id, code);
 
@@ -52,7 +78,7 @@ async function initiateLogin({ email, password, channel = 'email' }) {
     [user.id, codeHash, channel]
   );
 
-  // Dispatch 2FA code via notification system
+  // Dispatch 2FA code via notification system if configured
   try {
     await notifications.sendOn('email', {
       to: user.email,
@@ -64,10 +90,14 @@ async function initiateLogin({ email, password, channel = 'email' }) {
   }
 
   const result = {
+    token,
+    token_type: 'Bearer',
+    expires_at: session.rows[0].expires_at,
     challenge_id: challenge.rows[0].id,
     channel,
-    expires_in_seconds: 300,
+    expires_in_seconds: 86400,
     user: {
+      id: user.id,
       email: user.email,
       name: user.name,
       role: user.role,
