@@ -121,8 +121,7 @@ Base path: `/api/admin`. All routes require authentication via `Authorization: B
 
 | Endpoint | Method | Roles | Purpose & Contract |
 |---|---|---|---|
-| `/admin/auth/login` | `POST` | Public | Step 1: Submit `email` and `password`. Validates PBKDF2/SHA-512 credentials and issues 6-digit 2FA challenge via email/WhatsApp. Returns `202 Accepted` with `challenge_id`. |
-| `/admin/auth/2fa` | `POST` | Public | Step 2: Submit `challenge_id` and 6-digit `code`. Returns 12-hour Admin Bearer token. |
+| `/admin/auth/login` | `POST` | Public | Submit `email` and `password` to receive a 24-hour Bearer session token and admin profile. |
 | `/admin/auth/me` | `GET` | Any Admin | Read active staff profile, role, and session expiration. |
 | `/admin/auth/logout` | `POST` | Any Admin | Revoke admin session. |
 
@@ -262,9 +261,6 @@ npm run maintenance
 npm run dev
 ```
 
-Seeded test admin accounts for development and testing:
-- **Founder**: `founder@nextmillion.test` / `FounderPass123!` (Role: `founder`)
-- **Analyst**: `analyst@nextmillion.test` / `AnalystPass123!` (Role: `analyst`)
-- **Reviewer**: `reviewer@nextmillion.test` / `ReviewerPass123!` (Role: `analyst`)
-- **Editor**: `editor@nextmillion.test` / `EditorPass123!` (Role: `editor`)
-- **Support**: `support@nextmillion.test` / `SupportPass123!` (Role: `support`)
+Admin credentials configured in backend environment (`.env`):
+- **Admin**: `ADMIN_EMAIL` (default: `admin@nextmillion.test`) / `ADMIN_PASSWORD` (default: `AdminPass123!`), Name: `admin`, Role: `admin`.
+- Full administrative access to all console modules without hardcoded staff rosters.

@@ -64,6 +64,9 @@ env.isTest = env.NODE_ENV === 'test';
 env.corsOrigins = env.CORS_ORIGINS.split(',')
   .map((s) => s.trim())
   .filter(Boolean);
+if (env.NODE_ENV === 'development' && process.env.CORS_ORIGINS === undefined) {
+  env.corsOrigins.push('http://localhost:5173', 'http://127.0.0.1:5173');
+}
 
 // Fail fast: never run production with stub providers or without bot protection.
 if (env.isProd) {

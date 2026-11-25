@@ -16,28 +16,11 @@ router.post(
     body: z.object({
       email: z.string().trim().toLowerCase().email().max(160),
       password: z.string().min(6).max(128),
-      channel: z.enum(['email', 'sms', 'whatsapp']).default('email'),
     }),
   }),
   async (req, res) => {
-    const out = await adminAuth.initiateLogin(req.valid.body);
+    const out = await adminAuth.login(req.valid.body);
     res.json(out);
-  }
-);
-
-router.post(
-  '/auth/2fa',
-  limits.verify,
-  noStore,
-  validate({
-    body: z.object({
-      challenge_id: z.string().uuid(),
-      code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit verification code'),
-    }),
-  }),
-  async (req, res) => {
-    const session = await adminAuth.verify2fa(req.valid.body);
-    res.json(session);
   }
 );
 

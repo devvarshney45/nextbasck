@@ -11,17 +11,10 @@ test.after(async () => {
 });
 
 async function loginAdmin(email, password) {
-  const res1 = await app().post('/api/admin/auth/login').send({ email, password });
-  if (res1.body.token) {
-    return res1.body.token;
-  }
-  const challengeId = res1.body.challenge_id;
-  const code = res1.body.code;
-  assert.ok(code, '2FA code must be returned in test mode');
-  const res2 = await app().post('/api/admin/auth/2fa').send({ challenge_id: challengeId, code });
-  assert.equal(res2.status, 200);
-  assert.ok(res2.body.token);
-  return res2.body.token;
+  const response = await app().post('/api/admin/auth/login').send({ email, password });
+  assert.equal(response.status, 200);
+  assert.ok(response.body.token);
+  return response.body.token;
 }
 
 test.beforeEach(async () => {

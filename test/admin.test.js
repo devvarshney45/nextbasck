@@ -39,22 +39,11 @@ const del = (path, token) => {
   return req;
 };
 
-/**
- * Helper to log in a seeded admin user, grab the 2FA code from notifications outbox or DB,
- * verify 2FA and return the session Bearer token.
- */
 async function loginAdmin(email, password) {
-  const res1 = await post('/api/admin/auth/login', { email, password });
-  if (res1.body.token) {
-    return res1.body.token;
-  }
-  const challengeId = res1.body.challenge_id;
-  const code = res1.body.code;
-  assert.ok(code, '2FA code must be found');
-  const res2 = await post('/api/admin/auth/2fa', { challenge_id: challengeId, code });
-  assert.equal(res2.status, 200);
-  assert.ok(res2.body.token);
-  return res2.body.token;
+  const response = await post('/api/admin/auth/login', { email, password });
+  assert.equal(response.status, 200);
+  assert.ok(response.body.token);
+  return response.body.token;
 }
 
 test('12. Admin Auth: single-admin login from environment variables', async () => {
@@ -76,19 +65,8 @@ test('12. Admin Auth: single-admin login from environment variables', async () =
   assert.equal(goodLogin.body.user.name, 'admin');
   assert.equal(goodLogin.body.user.role, 'admin');
 
-  // 3. 2FA endpoint verification test
-  const bad2fa = await post('/api/admin/auth/2fa', {
-    challenge_id: goodLogin.body.challenge_id,
-    code: '000000',
-  });
-  assert.equal(bad2fa.status, 400);
-
-  const good2fa = await post('/api/admin/auth/2fa', {
-    challenge_id: goodLogin.body.challenge_id,
-    code: goodLogin.body.code,
-  });
-  assert.equal(good2fa.status, 200);
-  assert.ok(good2fa.body.token);
+  assert.equal(goodLogin.body.challenge_id, undefined);
+  assert.equal(goodLogin.body.code, undefined);
 
   // 4. Auth /me
   const token = goodLogin.body.token;
