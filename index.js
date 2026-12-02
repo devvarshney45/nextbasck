@@ -3,13 +3,11 @@
 const env = require('./src/config/env');
 const { createApp } = require('./src/app');
 const { migrate } = require('./src/db/migrate');
-const { syncAdminPassword } = require('./src/db/seedAdmin');
 const { pool } = require('./src/db/pool');
 
 async function main() {
   const ran = await migrate();
   if (ran.length) console.log(`Applied migrations: ${ran.join(', ')}`);
-  await syncAdminPassword();
 
   const app = createApp();
   const server = app.listen(env.PORT, () => console.log(`NextMillion API listening on :${env.PORT} (${env.NODE_ENV})`));

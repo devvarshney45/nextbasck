@@ -1,7 +1,7 @@
 {
   "name": "nextmillion-realty-backend",
   "version": "1.0.0",
-  "description": "NextMillion Realty backend API — customer website (PRD sections 6.1-6.17) and Admin Console (PRD section 12, modules 1-11)",
+  "description": "NextMillion Realty backend API — customer website",
   "main": "index.js",
   "private": true,
   "engines": {

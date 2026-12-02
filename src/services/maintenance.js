@@ -6,11 +6,7 @@ const { audit } = require('./audit');
 /**
  * Executes system maintenance routines (PRD Section 15).
  * - Purges expired user auth challenges older than 24 hours
- * - Purges expired admin 2FA challenges older than 24 hours
  * - Purges expired or revoked user sessions older than 30 days
- * - Purges expired or revoked admin sessions older than 30 days
- * - Purges old request verification codes older than 7 days
- * - Purges stale idempotency keys older than 7 days
  */
 async function runMaintenanceTasks({ actor = 'system' } = {}) {
   const startTime = Date.now();
@@ -18,24 +14,18 @@ async function runMaintenanceTasks({ actor = 'system' } = {}) {
   const [
     purgedAccountChallenges,
     purgedRequestOtpChallenges,
-    purgedAdminChallenges,
     purgedUserSessions,
-    purgedAdminSessions,
   ] = await Promise.all([
     pool.query(`DELETE FROM account_auth_challenges WHERE expires_at < now() - interval '24 hours' OR consumed_at < now() - interval '24 hours'`),
     pool.query(`DELETE FROM otp_challenges WHERE expires_at < now() - interval '24 hours' OR consumed_at < now() - interval '24 hours'`),
-    pool.query(`DELETE FROM admin_2fa_challenges WHERE expires_at < now() - interval '24 hours' OR consumed_at < now() - interval '24 hours'`),
     pool.query(`DELETE FROM user_sessions WHERE expires_at < now() - interval '30 days' OR revoked_at < now() - interval '30 days'`),
-    pool.query(`DELETE FROM admin_sessions WHERE expires_at < now() - interval '30 days' OR revoked_at < now() - interval '30 days'`),
   ]);
 
   const summary = {
     purged: {
       account_auth_challenges: purgedAccountChallenges.rowCount || 0,
       otp_challenges: purgedRequestOtpChallenges.rowCount || 0,
-      admin_2fa_challenges: purgedAdminChallenges.rowCount || 0,
       user_sessions: purgedUserSessions.rowCount || 0,
-      admin_sessions: purgedAdminSessions.rowCount || 0,
     },
     duration_ms: Date.now() - startTime,
     executed_at: new Date().toISOString(),

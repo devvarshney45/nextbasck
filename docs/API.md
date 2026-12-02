@@ -59,7 +59,7 @@ Base path: `/api`. JSON request/response bodies. Errors follow `{ "error": { "co
 | Endpoint | Method | Purpose & Contract |
 |---|---|---|
 | `/sitemap.xml` | `GET` | Dynamic XML sitemap indexing all published projects, builders, markets, articles, and core routes with `lastmod`, `changefreq`, and `priority`. (Served at root and `/api/sitemap.xml`). |
-| `/robots.txt` | `GET` | Crawler rules blocking admin console and user accounts; links to sitemap. (Served at root and `/api/robots.txt`). |
+| `/robots.txt` | `GET` | Crawler rules blocking user accounts; links to sitemap. (Served at root and `/api/robots.txt`). |
 | `/seo/structured-data` | `GET` | Schema.org JSON-LD structured data for `organization`, `project`, and `article`. |
 
 ---
@@ -104,154 +104,21 @@ Base path: `/api`. JSON request/response bodies. Errors follow `{ "error": { "co
 
 ---
 
-## 3. Admin Console APIs (PRD Section 12, Modules 1–11)
-
-Base path: `/api/admin`. All routes require authentication via `Authorization: Bearer <admin_session_token>`.
-
-### 3.1 Role-Based Access Control (RBAC) Matrix (PRD Section 12 & 15)
-
-| Role | Permitted Modules & Capabilities | Chinese Wall Restrictions |
-|---|---|---|
-| **Founder** | Full unrestricted access to all 11 modules, system maintenance, and user management. | Permitted across all queues. |
-| **Analyst** | Research workspace (scores, evidence, projections), Reports queue, Listings & Data Sources. | **Strictly blocked** from Developer Audit enquiries queue (`/api/admin/developer-audits`). |
-| **Editor** | Magazine issues, articles publication, and Founder Q&A moderation. | Blocked from research and payments. |
-| **Support** | Requests queue triage, notes, and general customer enquiries queue. | Blocked from ratings and developer audits. |
-
-### 3.2 Module 0: Admin Authentication & 2FA (PRD Section 12 & 15)
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/auth/login` | `POST` | Public | Submit `email` and `password` to receive a 24-hour Bearer session token and admin profile. |
-| `/admin/auth/me` | `GET` | Any Admin | Read active staff profile, role, and session expiration. |
-| `/admin/auth/logout` | `POST` | Any Admin | Revoke admin session. |
-
-### 3.3 Module 1: Requests Queue (PRD Section 12 Module 1)
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/requests` | `GET` | Founder, Support, Analyst | Filter requests by status, search reference/project, or view assigned queue. |
-| `/admin/requests/:id` | `GET` | Founder, Support, Analyst | Detailed request dossier, user contact, status timeline, and payment history. |
-| `/admin/requests/:id/assign` | `POST` | Founder, Support, Analyst | Assign or reassign request to an analyst staff member. |
-| `/admin/requests/:id/status` | `POST` | Founder, Support, Analyst | Transition request status (`in_research`, `in_review`, `ready`, `delivered`, `closed`). |
-| `/admin/requests/:id/notes` | `POST` | Founder, Support, Analyst | Append internal staff triage and research notes. |
-| `/admin/requests/:id/free-exception`| `POST`| Founder, Support | Grant an administrative free report waiver with required justification reason. Audited in `audit_log`. |
-
-### 3.4 Module 2: Research Workspace & Maker-Checker (PRD Section 12 Module 2)
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/research/:subjectType/:subjectId/evidence` | `GET`, `POST` | Analyst, Founder | View or record verified evidence items with mandatory `source_id`, `as_of` date, and excerpt. |
-| `/admin/research/:subjectType/:subjectId/evidence/:id`| `PUT`, `DELETE`| Analyst, Founder | Update or remove evidence items. |
-| `/admin/research/:subjectType/:subjectId/layer-scores`| `GET`, `POST` | Analyst, Founder | View or save draft layer scores (0–100). |
-| `/admin/research/:subjectType/:subjectId/preview` | `GET` | Analyst, Founder | Compute deterministic score preview from drafts without writing to production scores. |
-| `/admin/research/:subjectType/:subjectId/publish` | `POST` | Analyst, Founder | **Maker-Checker gate**: Approves and publishes layer scores. Requires a distinct reviewer (`reviewed_by !== created_by`). Triggers score recomputation and audit logging. |
-| `/admin/research/projects/:id/projections` | `GET`, `POST` | Analyst, Founder | View or update conservative, base, and optimistic appreciation projections. |
-
-### 3.5 Module 3: Reports Queue & Delivery (PRD Section 12 Module 3)
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/reports` | `GET` | Analyst, Founder | View report preparation queue and generated artifacts. |
-| `/admin/reports/generate` | `POST` | Analyst, Founder | Compile and render Report Lite or Full PDF report from vetted data and templates. |
-| `/admin/reports/:id/ready` | `POST` | Analyst, Founder | Mark report as reviewed and ready for client delivery. |
-| `/admin/reports/:id/deliver` | `POST` | Analyst, Founder | Dispatch delivered report to customer via WhatsApp and authenticated email. Transitions request to `delivered`. |
-
-### 3.6 Module 4: Listings & Builder Catalog (PRD Section 12 Module 4)
-
-*Strict PRD Section 6.3 & 12 compliance*: Manual rank overrides (`rank`, `boost`, `priority`, `weight`) are strictly forbidden and rejected with `400 RANK_OVERRIDE_FORBIDDEN`.
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/catalog/projects` | `POST` | Analyst, Founder | Create new project with builder, micro-market, RERA details, launch/possession dates, and pricing. |
-| `/admin/catalog/projects/:id` | `PUT` | Analyst, Founder | Update project metadata. Rejects rank override attempts. |
-| `/admin/catalog/developers` | `POST` | Analyst, Founder | Create developer record with RERA IDs and headquarters. |
-| `/admin/catalog/developers/:id` | `PUT` | Analyst, Founder | Update developer metadata. |
-| `/admin/catalog/delivery-records`| `POST` | Analyst, Founder | Log builder delivery history (on-time, delayed, stalled). |
-| `/admin/catalog/micro-markets` | `POST` | Analyst, Founder | Create micro-market record with geography and boundaries. |
-| `/admin/catalog/micro-markets/:id`| `PUT` | Analyst, Founder | Update micro-market summary and boundaries. |
-
-### 3.7 Module 5: Data Sources & Pricing Pulse (PRD Section 12 Module 5)
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/data-sources` | `GET`, `POST` | Analyst, Founder | Manage reputable data feeds, refresh intervals, and freshness windows. |
-| `/admin/data-sources/:id` | `PUT` | Analyst, Founder | Update data source credentials and record execution success. |
-| `/admin/data-sources/price-points` | `GET`, `POST` | Analyst, Founder | View price points or insert verified manual price points with mandatory `source_id` and `as_of` date. |
-| `/admin/data-sources/freshness-report`| `GET` | Analyst, Founder | Audit report of market freshness, detecting stale markets or unsourced prices. |
-
-### 3.8 Module 6: Content & Moderation (PRD Section 12 Module 6)
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/content/magazine/issues` | `GET`, `POST` | Editor, Founder | Create and manage magazine editions. |
-| `/admin/content/magazine/issues/:id`| `PUT` | Editor, Founder | Update issue, access level, and publication status. |
-| `/admin/content/articles` | `GET`, `POST` | Editor, Founder | Author magazine articles, market notes, and CMS pages. |
-| `/admin/content/articles/:id` | `PUT` | Editor, Founder | Edit article and transition `status` (`draft`, `published`, `archived`). |
-| `/admin/content/founder-questions` | `GET` | Editor, Founder | Founder Q&A moderation queue. |
-| `/admin/content/founder-questions/:id/answer`| `POST`| Editor, Founder | Answer question, link to published article, and optionally notify asker. |
-| `/admin/content/founder-questions/:id/reject`| `POST`| Editor, Founder | Reject inappropriate or off-topic questions. |
-
-### 3.9 Module 7: Enquiries & Independence Policy (PRD Section 12 Module 7 & Section 15)
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/enquiries` | `GET` | Support, Founder | General customer enquiries queue (magazine copies, general contact). |
-| `/admin/enquiries/:id` | `PATCH` | Support, Founder | Update enquiry triage status and assign staff notes. |
-| `/admin/developer-audits` | `GET` | Founder Only | **Chinese Wall Separation**: Developer Marketing Efforts Audit queue. Blocked from ratings analysts. |
-| `/admin/developer-audits/:id` | `PATCH` | Founder Only | Manage developer audit engagements and triage. |
-
-### 3.10 Module 8: Scoring Configuration (PRD Section 12 Module 8 & Section 9)
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/config/versions` | `GET` | Founder | Inspect complete version history of scoring weights and grade bands. |
-| `/admin/config/:key/publish` | `POST` | Founder | Versioned configuration publishing. Validates sum of layer weights and band minimums. Logs audit event. |
-| `/admin/config/recompute-all` | `POST` | Founder | Recomputes all published project and builder scores against active configuration. Idempotent and deterministic. |
-
-### 3.11 Module 9: Payments & Gateway Refunds (PRD Section 12 Module 9)
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/payments` | `GET` | Founder | Comprehensive ledger of client payments, receipts, and order statuses. |
-| `/admin/payments/:id` | `GET` | Founder | Detailed transaction record with full GST invoice breakdown. |
-| `/admin/payments/:id/refund` | `POST` | Founder | Trigger gateway refund via Razorpay API. Updates payment record and audits transaction. |
-
-### 3.12 Module 10: Operational Analytics (PRD Section 12 Module 10)
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/analytics/dashboard` | `GET` | Founder, Analyst | Executive metrics: conversion funnel (request -> verify -> paid), revenue, average turnaround times, and market coverage freshness. |
-
-### 3.13 Module 11: Audit Logs (PRD Section 12 Module 11)
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/audit-logs` | `GET` | Founder | Searchable system audit log. Filter by `actor`, `action`, `entity`, or date range. |
-
-### 3.14 System Operations & Maintenance (PRD Section 15 & Acceptance Criteria 13)
-
-| Endpoint | Method | Roles | Purpose & Contract |
-|---|---|---|---|
-| `/admin/system/health` | `GET` | Any Admin | Database connection pool diagnostics, active table entity counters, and data source health. |
-| `/admin/system/maintenance` | `POST` | Founder Only | Automated data retention cleanup: purges expired auth challenges, 2FA challenges, expired user/admin sessions (>30 days), and old OTP challenges. Audited in `audit_log`. |
-
----
-
-## 4. Local Setup & Verification
+## 3. Local Setup & Verification
 
 ```bash
 # 1. Environment configuration
 cp .env.example .env
 # Configure DATABASE_URL (e.g. postgres://nextmillion:nextmillion@localhost:5432/nextmillion)
 
-# 2. Database migrations and admin seeding
+# 2. Database migrations and seeding
 npm run migrate
 npm run seed
 
 # 3. Syntax checks
 npm run check
 
-# 4. Automated test suite (107 unit, integration, and security tests)
+# 4. Automated test suite
 npm test
 
 # 5. Standalone system maintenance runner
@@ -260,7 +127,3 @@ npm run maintenance
 # 6. Run development server
 npm run dev
 ```
-
-Admin credentials configured in backend environment (`.env`):
-- **Admin**: `ADMIN_EMAIL` (default: `admin@nextmillion.test`) / `ADMIN_PASSWORD` (default: `AdminPass123!`), Name: `admin`, Role: `admin`.
-- Full administrative access to all console modules without hardcoded staff rosters.

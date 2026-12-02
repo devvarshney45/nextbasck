@@ -8,17 +8,12 @@ process.env.RATE_LIMIT_ENABLED = 'false';
 process.env.CAPTCHA_PROVIDER = 'none';
 process.env.WHATSAPP_PROVIDER = 'console';
 process.env.PUBLIC_BASE_URL = 'https://nextmillion.test';
-process.env.ADMIN_EMAIL = 'admin@nextmillion.test';
-process.env.ADMIN_PASSWORD = 'AdminPass123!';
-process.env.ADMIN_NAME = 'admin';
-process.env.ADMIN_ROLE = 'admin';
 
 const request = require('supertest');
 const { pool } = require('../src/db/pool');
 const { migrate } = require('../src/db/migrate');
 const { seedConfig } = require('../src/db/seedConfig');
 const { seedDemo } = require('../src/db/seedDemo');
-const { seedAdmin } = require('../src/db/seedAdmin');
 const config = require('../src/services/configService');
 const notifications = require('../src/services/notifications');
 const { createApp } = require('../src/app');
@@ -27,7 +22,6 @@ async function resetDb({ demo = true } = {}) {
   await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate();
   await seedConfig();
-  await seedAdmin();
   if (demo) await seedDemo();
   config.invalidate();
 }
@@ -59,19 +53,4 @@ const validBody = (over = {}) => ({
   ...over,
 });
 
-async function createStaffUser({ email, password, role, name = 'Staff' }) {
-  const crypto = require('node:crypto');
-  const { hashPassword } = require('../src/db/seedAdmin');
-  const salt = crypto.randomBytes(16).toString('hex');
-  const pwdHash = hashPassword(password, salt);
-  const { rows } = await pool.query(
-    `INSERT INTO admin_users (email, password_hash, salt, name, role, is_active)
-     VALUES ($1, $2, $3, $4, $5, true)
-     ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, salt = EXCLUDED.salt, role = EXCLUDED.role, is_active = true
-     RETURNING id, email, name, role`,
-    [email.toLowerCase(), pwdHash, salt, name, role]
-  );
-  return rows[0];
-}
-
-module.exports = { resetDb, app, pool, newPhone, lastCode, relaxOtpLimits, validBody, config, notifications, seedAdmin, createStaffUser };
+module.exports = { resetDb, app, pool, newPhone, lastCode, relaxOtpLimits, validBody, config, notifications };

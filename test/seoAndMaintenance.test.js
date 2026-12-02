@@ -10,13 +10,6 @@ test.after(async () => {
   await pool.end();
 });
 
-async function loginAdmin(email, password) {
-  const response = await app().post('/api/admin/auth/login').send({ email, password });
-  assert.equal(response.status, 200);
-  assert.ok(response.body.token);
-  return response.body.token;
-}
-
 test.beforeEach(async () => {
   await resetDb();
 });
@@ -37,13 +30,11 @@ test('14. SEO: /sitemap.xml returns valid XML sitemap with all core pages and dy
   assert.ok(res.text.includes('/builders/demo-alpha-builders</loc>'));
 });
 
-test('14. SEO: /robots.txt provides crawler directives, protects admin console, and links sitemap', async () => {
+test('14. SEO: /robots.txt provides crawler directives, and links sitemap', async () => {
   const res = await app().get('/robots.txt');
   assert.equal(res.status, 200);
   assert.match(res.headers['content-type'], /text\/plain/);
   assert.ok(res.text.includes('User-agent: *'));
-  assert.ok(res.text.includes('Disallow: /admin/'));
-  assert.ok(res.text.includes('Disallow: /api/admin/'));
   assert.ok(res.text.includes('Sitemap:'));
 });
 
@@ -60,46 +51,14 @@ test('14. SEO: /api/seo/structured-data returns schema.org JSON-LD for organizat
   assert.ok(projRes.body.url.includes('/projects/demo-alpha-towers'));
 });
 
-test('15. System Maintenance: diagnostics endpoint provides pool health and entity counters', async () => {
-  const adminToken = await loginAdmin('admin@nextmillion.test', 'AdminPass123!');
+test('15. Standalone maintenance purges expired customer authentication data', async () => {
+  const result = await runMaintenanceTasks({ actor: 'test-direct' });
+  assert.equal(typeof result.purged.account_auth_challenges, 'number');
+  assert.equal(typeof result.purged.otp_challenges, 'number');
+  assert.equal(typeof result.purged.user_sessions, 'number');
+  assert.ok(result.duration_ms >= 0);
 
-  const res = await app()
-    .get('/api/admin/system/health')
-    .set('Authorization', `Bearer ${adminToken}`);
-
-  assert.equal(res.status, 200);
-  assert.equal(res.body.status, 'healthy');
-  assert.ok(res.body.pool);
-  assert.ok(res.body.database_entities);
-  assert.ok(Number(res.body.database_entities.published_projects) >= 0);
-});
-
-test('15. System Maintenance: cleanup endpoint enforces founder/admin role and purges expired artifacts', async () => {
-  const { createStaffUser } = require('./helpers');
-  await createStaffUser({ email: 'analyst@nextmillion.test', password: 'AnalystPass123!', role: 'analyst' });
-  const analystToken = await loginAdmin('analyst@nextmillion.test', 'AnalystPass123!');
-  const adminToken = await loginAdmin('admin@nextmillion.test', 'AdminPass123!');
-
-  // Analyst role is forbidden from triggering system maintenance
-  const forbidden = await app()
-    .post('/api/admin/system/maintenance')
-    .set('Authorization', `Bearer ${analystToken}`);
-  assert.equal(forbidden.status, 403);
-
-  // Admin executes maintenance run
-  const res = await app()
-    .post('/api/admin/system/maintenance')
-    .set('Authorization', `Bearer ${adminToken}`);
-
-  assert.equal(res.status, 200);
-  assert.ok(res.body.purged);
-  assert.equal(typeof res.body.purged.account_auth_challenges, 'number');
-  assert.equal(typeof res.body.purged.admin_2fa_challenges, 'number');
-  assert.ok(res.body.duration_ms >= 0);
-
-  // Service function works directly
-  const directResult = await runMaintenanceTasks({ actor: 'test-direct' });
-  assert.ok(directResult.purged);
-  const diag = await getSystemDiagnostics();
-  assert.equal(diag.status, 'healthy');
+  const diagnostics = await getSystemDiagnostics();
+  assert.equal(diagnostics.status, 'healthy');
+  assert.ok(diagnostics.database_entities.published_projects > 0);
 });

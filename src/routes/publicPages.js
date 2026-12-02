@@ -97,7 +97,7 @@ router.get('/sample-report', publicCache(300), async (_req, res) => {
   res.json(rows[0].value);
 });
 
-// 6.16 CMS-style public pages; content is populated via migration/seed until admin tooling is approved.
+// 6.16 CMS-style public pages.
 router.get('/pages/:slug', validate({ params: z.object({ slug: slugSchema }) }), publicCache(300), async (req, res) => res.json(await pages.publicPage(req.valid.params.slug)));
 router.get('/methodology', publicCache(300), async (_req, res) => res.json(await pages.publicPage('methodology')));
 router.get('/independence-policy', publicCache(300), async (_req, res) => res.json(await pages.publicPage('independence-policy')));

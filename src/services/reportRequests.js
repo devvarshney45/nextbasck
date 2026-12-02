@@ -215,23 +215,4 @@ async function getStatus(reference) {
   };
 }
 
-/**
- * Admin exception (spec 7.2): grant a free Report Lite to a request that would otherwise be paid.
- * A reason is mandatory and the action is written to the audit log.
- */
-async function grantFreeException({ reference, reason, actor }) {
-  if (!reason || reason.trim().length < 5) throw E.badRequest('A reason is required to grant a free-report exception.', 'REASON_REQUIRED');
-  if (!actor) throw E.badRequest('actor is required', 'ACTOR_REQUIRED');
-  return tx(async (client) => {
-    const r = (await client.query('SELECT id, type, status, free_flag FROM report_requests WHERE reference=$1 FOR UPDATE', [reference])).rows[0];
-    if (!r) throw E.notFound('Request not found.', 'REQUEST_NOT_FOUND');
-    if (r.type !== 'lite') throw E.badRequest('Exceptions apply to Report Lite only.', 'EXCEPTION_LITE_ONLY');
-    if (r.status !== 'awaiting_payment') throw E.conflict('Only requests awaiting payment can be given an exception.', 'NOT_AWAITING_PAYMENT');
-    await lifecycle.transition(client, r.id, 'verified', { actor, note: `free-report exception: ${reason}` });
-    await client.query('UPDATE report_requests SET free_flag=true WHERE id=$1', [r.id]);
-    await audit({ actor, action: 'report_request.free_exception', entity: `report_request:${reference}`, before: { free_flag: r.free_flag, status: r.status }, after: { free_flag: true, status: 'verified', reason } }, client);
-    return { reference, status: 'verified', free: true };
-  });
-}
-
-module.exports = { create, verify, resendCode, getStatus, grantFreeException };
+module.exports = { create, verify, resendCode, getStatus };

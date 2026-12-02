@@ -307,28 +307,6 @@ test('6.2 status endpoint: confirmation page data without personal details', asy
   assert.equal((await h.app().get('/api/report-requests/bogus')).status, 400);
 });
 
-test('7.2 admin free-report exception needs a reason, is audited, and only applies to a Lite awaiting payment', async () => {
-  const svc = require('../src/services/reportRequests');
-  const phone = h.newPhone();
-  await createAndVerify({ phone, project_slug: 'demo-alpha-towers' });
-  const paid = await createAndVerify({ phone, project_slug: 'demo-beta-heights' });
-  const ref = paid.created.reference;
-  assert.equal(paid.verified.body.status, 'awaiting_payment');
-
-  await assert.rejects(svc.grantFreeException({ reference: ref, reason: '', actor: 'support-1' }), (e) => e.code === 'REASON_REQUIRED');
-  const out = await svc.grantFreeException({ reference: ref, reason: 'Goodwill after a failed delivery', actor: 'support-1' });
-  assert.deepEqual(out, { reference: ref, status: 'verified', free: true });
-  const row = (await h.pool.query('SELECT status, free_flag FROM report_requests WHERE reference=$1', [ref])).rows[0];
-  assert.deepEqual(row, { status: 'verified', free_flag: true });
-  const a = (await h.pool.query(`SELECT actor, after FROM audit_log WHERE action='report_request.free_exception' ORDER BY id DESC LIMIT 1`)).rows[0];
-  assert.equal(a.actor, 'support-1');
-  assert.equal(a.after.reason, 'Goodwill after a failed delivery');
-  await assert.rejects(svc.grantFreeException({ reference: ref, reason: 'again please', actor: 'support-1' }), (e) => e.code === 'NOT_AWAITING_PAYMENT');
-
-  const full = await createAndVerify({ report_type: 'full' });
-  await assert.rejects(svc.grantFreeException({ reference: full.created.reference, reason: 'trying a full one', actor: 'x' }), (e) => e.code === 'EXCEPTION_LITE_ONLY');
-});
-
 test('lifecycle only allows valid transitions', async () => {
   const lifecycle = require('../src/services/lifecycle');
   const { created } = await createAndVerify();

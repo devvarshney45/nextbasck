@@ -44,10 +44,6 @@ const schema = z.object({
   REPORTS_STORAGE_PATH: z.string().optional().default(''),
   REPORT_DOWNLOAD_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(900),
 
-  ADMIN_EMAIL: z.string().trim().toLowerCase().email().default('admin@nextmillion.test'),
-  ADMIN_PASSWORD: z.string().min(8).default('AdminPass123!'),
-  ADMIN_NAME: z.string().default('admin'),
-  ADMIN_ROLE: z.string().default('admin'),
 
   RATE_LIMIT_ENABLED: bool(true),
 });

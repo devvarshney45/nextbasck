@@ -7,7 +7,7 @@ const { E } = require('../lib/errors');
 const ALLOWED = {
   requested: ['verified', 'closed'],
   verified: ['awaiting_payment', 'in_research', 'closed'],
-  awaiting_payment: ['in_research', 'verified', 'closed'], // -> verified only via an admin free-report exception
+  awaiting_payment: ['in_research', 'closed'],
   in_research: ['in_review', 'closed'],
   in_review: ['ready', 'in_research', 'closed'],
   ready: ['delivered', 'closed'],

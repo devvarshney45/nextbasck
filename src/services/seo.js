@@ -147,8 +147,6 @@ function generateRobotsTxt() {
   return `# NextMillion Realty robots.txt (PRD Section 14)
 User-agent: *
 Allow: /
-Disallow: /admin/
-Disallow: /api/admin/
 Disallow: /account/
 Disallow: /api/account/
 
