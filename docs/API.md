@@ -106,6 +106,32 @@ Base path: `/api`. JSON request/response bodies. Errors follow `{ "error": { "co
 
 ## 3. Local Setup & Verification
 
+### CMS staff sign-in
+
+The CMS has one configured staff account. In PowerShell 7, generate its password hash from the backend folder.
+
+```powershell
+Read-Host 'CMS password' -MaskInput | node scripts/hashCmsPassword.js
+```
+
+Set these in the backend environment. Use the exact admin site origin with no trailing slash.
+
+```dotenv
+CMS_ADMIN_EMAIL=admin@example.com
+CMS_ADMIN_PASSWORD_HASH=<output from the hash command>
+CMS_ADMIN_ORIGIN=http://localhost:5173
+```
+
+The backend applies migrations on startup. Use the CMS frontend's same-origin `/api` proxy and an HTTPS origin in production. Leave all three values unset to disable CMS sign-in. Changing the configured email or password hash invalidates earlier sessions after restart.
+
+| Method and path | Contract |
+|---|---|
+| `POST /api/cms/auth/login` | Accepts JSON with `email` and `password`. Returns `{ user: { email } }` and sets an HttpOnly session cookie valid for eight hours. Invalid credentials return 401. |
+| `GET /api/cms/auth/session` | Returns the signed-in user, or 401. |
+| `POST /api/cms/auth/logout` | Revokes the session, clears the cookie, and returns 204. |
+
+The browser sends the configured `Origin` on sign-in and sign-out. Mount `requireCmsSession` on future protected CMS routes and `requireCmsOrigin` on their writes.
+
 ```bash
 # 1. Environment configuration
 cp .env.example .env

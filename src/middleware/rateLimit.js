@@ -21,4 +21,5 @@ module.exports = {
   // checking a one-time code: per IP (per-code attempts are also capped in the database)
   verify: limiter({ windowMs: 15 * 60_000, limit: 40, message: 'Too many verification attempts. Please try again later.' }),
   heavyRead: limiter({ windowMs: 60_000, limit: 60 }),
+  cmsLogin: limiter({ windowMs: 15 * 60_000, limit: 8, message: 'Too many sign-in attempts. Please try again later.' }),
 };

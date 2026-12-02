@@ -46,6 +46,9 @@ const schema = z.object({
 
 
   RATE_LIMIT_ENABLED: bool(true),
+  CMS_ADMIN_EMAIL: z.string().trim().toLowerCase().email().optional(),
+  CMS_ADMIN_PASSWORD_HASH: z.string().regex(/^[0-9a-f]{32}:[0-9a-f]{128}$/).optional(),
+  CMS_ADMIN_ORIGIN: z.string().url().optional(),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -55,6 +58,17 @@ if (!parsed.success) {
 }
 
 const env = parsed.data;
+const cmsSettings = [env.CMS_ADMIN_EMAIL, env.CMS_ADMIN_PASSWORD_HASH, env.CMS_ADMIN_ORIGIN];
+if (cmsSettings.some(Boolean) && !cmsSettings.every(Boolean)) {
+  throw new Error('Configure CMS_ADMIN_EMAIL, CMS_ADMIN_PASSWORD_HASH, and CMS_ADMIN_ORIGIN together.');
+}
+if (env.CMS_ADMIN_ORIGIN) {
+  const url = new URL(env.CMS_ADMIN_ORIGIN);
+  if (url.origin !== env.CMS_ADMIN_ORIGIN || !['http:', 'https:'].includes(url.protocol) ||
+      (env.NODE_ENV === 'production' && url.protocol !== 'https:')) {
+    throw new Error('CMS_ADMIN_ORIGIN must be a bare HTTP(S) origin and use HTTPS in production.');
+  }
+}
 env.isProd = env.NODE_ENV === 'production';
 env.isTest = env.NODE_ENV === 'test';
 env.corsOrigins = env.CORS_ORIGINS.split(',')
