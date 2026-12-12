@@ -235,7 +235,7 @@ router.get('/collections/:collection', async (req, res) => {
     `SELECT id, collection, slug, title, status, revision, draft_content AS content, updated_at, published_at FROM cms_records WHERE ${clauses.join(' AND ')} ORDER BY updated_at DESC`,
     params
   );
-  res.json({ records: rows, total: rows.length });
+  res.json({ items: rows, total: rows.length });
 });
 
 router.post('/collections/:collection', requireCmsOrigin, async (req, res) => {
