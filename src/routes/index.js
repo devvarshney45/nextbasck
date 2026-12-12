@@ -14,5 +14,6 @@ router.use(require('./account'));
 router.use(require('./seo'));
 router.use('/cms/auth', require('./cmsAuth'));
 router.use('/cms', require('./cms'));
+router.use('/admin', require('./adminOps'));
 
 module.exports = router;

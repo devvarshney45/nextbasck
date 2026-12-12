@@ -26,68 +26,63 @@ function checkRevision(expectedRevision, actualRevision) {
 }
 
 async function syncCollectionFromLive(collection) {
-  const { rows: existing } = await query('SELECT 1 FROM cms_records WHERE collection = $1 LIMIT 1', [collection]);
-  if (existing.length > 0) return;
+  try {
+    const { rows: existing } = await query('SELECT 1 FROM cms_records WHERE collection = $1 LIMIT 1', [collection]);
+    if (existing.length > 0) return;
 
-  let liveRows = [];
-  if (collection === 'projects') {
-    const { rows } = await query('SELECT id::text, name, slug, construction_status, price_min, price_max, price_source, rera_number, description FROM projects ORDER BY id LIMIT 200');
-    liveRows = rows.map((r) => ({
-      id: r.id,
-      slug: r.slug || `project-${r.id}`,
-      title: r.name || `Project ${r.id}`,
-      content: {
-        name: r.name || '',
+    let liveRows = [];
+    if (collection === 'projects') {
+      const { rows } = await query('SELECT * FROM projects ORDER BY id LIMIT 200');
+      liveRows = rows.map((r) => ({
+        id: String(r.id),
         slug: r.slug || `project-${r.id}`,
-        constructionStatus: r.construction_status || 'Under construction',
-        priceMin: r.price_min ?? '',
-        priceMax: r.price_max ?? '',
-        priceSource: r.price_source || '',
-        rera: { number: r.rera_number || '' },
-        description: r.description || '',
-      },
-    }));
-  } else if (collection === 'markets') {
-    const { rows } = await query('SELECT id::text, name, slug, overview FROM micro_markets ORDER BY id LIMIT 200');
-    liveRows = rows.map((r) => ({
-      id: r.id,
-      slug: r.slug || `market-${r.id}`,
-      title: r.name || `Market ${r.id}`,
-      content: { name: r.name || '', slug: r.slug || `market-${r.id}`, overview: r.overview || '' },
-    }));
-  } else if (collection === 'builders') {
-    const { rows } = await query('SELECT id::text, name, slug, overview FROM developers ORDER BY id LIMIT 200');
-    liveRows = rows.map((r) => ({
-      id: r.id,
-      slug: r.slug || `builder-${r.id}`,
-      title: r.name || `Builder ${r.id}`,
-      content: { name: r.name || '', slug: r.slug || `builder-${r.id}`, overview: r.overview || '' },
-    }));
-  } else if (collection === 'issues') {
-    const { rows } = await query('SELECT id::text, title, slug, summary FROM magazine_issues ORDER BY id LIMIT 200');
-    liveRows = rows.map((r) => ({
-      id: r.id,
-      slug: r.slug || `issue-${r.id}`,
-      title: r.title || `Issue ${r.id}`,
-      content: { title: r.title || '', slug: r.slug || `issue-${r.id}`, summary: r.summary || '' },
-    }));
-  } else if (collection === 'articles') {
-    const { rows } = await query('SELECT id::text, title, slug, summary, body FROM articles ORDER BY id LIMIT 200');
-    liveRows = rows.map((r) => ({
-      id: r.id,
-      slug: r.slug || `article-${r.id}`,
-      title: r.title || `Article ${r.id}`,
-      content: { title: r.title || '', slug: r.slug || `article-${r.id}`, summary: r.summary || '', body: r.body || '' },
-    }));
-  }
+        title: r.name || `Project ${r.id}`,
+        content: { ...r },
+      }));
+    } else if (collection === 'markets') {
+      const { rows } = await query('SELECT * FROM micro_markets ORDER BY id LIMIT 200');
+      liveRows = rows.map((r) => ({
+        id: String(r.id),
+        slug: r.slug || `market-${r.id}`,
+        title: r.name || `Market ${r.id}`,
+        content: { ...r },
+      }));
+    } else if (collection === 'builders') {
+      const { rows } = await query('SELECT * FROM developers ORDER BY id LIMIT 200');
+      liveRows = rows.map((r) => ({
+        id: String(r.id),
+        slug: r.slug || `builder-${r.id}`,
+        title: r.name || `Builder ${r.id}`,
+        content: { ...r },
+      }));
+    } else if (collection === 'issues') {
+      const { rows } = await query('SELECT * FROM magazine_issues ORDER BY id LIMIT 200');
+      liveRows = rows.map((r) => ({
+        id: String(r.id),
+        slug: r.slug || `issue-${r.id}`,
+        title: r.title || `Issue ${r.id}`,
+        content: { ...r },
+      }));
+    } else if (collection === 'articles') {
+      const { rows } = await query('SELECT * FROM articles ORDER BY id LIMIT 200');
+      liveRows = rows.map((r) => ({
+        id: String(r.id),
+        slug: r.slug || `article-${r.id}`,
+        title: r.title || `Article ${r.id}`,
+        content: { ...r },
+      }));
+    }
 
-  for (const item of liveRows) {
-    await query(
-      `INSERT INTO cms_records (id, collection, slug, title, status, revision, draft_content, published_content, published_at)
-       VALUES ($1, $2, $3, $4, 'live', 1, $5::jsonb, $5::jsonb, now())
-       ON CONFLICT (collection, id) DO NOTHING`,
-      [item.id, collection, item.slug, item.title, JSON.stringify(item.content)]
-    );
+    for (const item of liveRows) {
+      await query(
+        `INSERT INTO cms_records (id, collection, slug, title, status, revision, draft_content, published_content, published_at)
+         VALUES ($1, $2, $3, $4, 'live', 1, $5::jsonb, $5::jsonb, now())
+         ON CONFLICT (collection, id) DO NOTHING`,
+        [item.id, collection, item.slug, item.title, JSON.stringify(item.content)]
+      );
+    }
+  } catch (err) {
+    console.error('syncCollectionFromLive error:', collection, err.message);
   }
 }
 
