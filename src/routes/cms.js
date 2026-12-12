@@ -111,12 +111,12 @@ router.get('/dashboard', async (_req, res) => {
     ...recUnpub.map((r) => ({ type: 'record', id: r.id, collection: r.collection, title: r.title || r.id, status: r.status, updatedAt: r.updated_at })),
   ];
 
-  const activity = [
-    ...recentSec.map((a) => ({ type: 'section', key: a.key, action: a.action, actor: a.actor, at: a.created_at })),
-    ...recentRec.map((a) => ({ type: 'record', collection: a.collection, id: a.id, action: a.action, actor: a.actor, at: a.created_at })),
-  ].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 15);
+  const recent = [
+    ...recentSec.map((a) => ({ type: 'section', key: a.key, title: a.key, author: a.actor, publishedAt: a.created_at })),
+    ...recentRec.map((a) => ({ type: 'record', collection: a.collection, id: a.id, title: `${a.collection} #${a.id}`, author: a.actor, publishedAt: a.created_at })),
+  ].sort((a, b) => new Date(b.publishedAt) - new Date(a.publishedAt)).slice(0, 15);
 
-  res.json({ unpublished, blockers: [], activity });
+  res.json({ unpublished, blockers: [], recent });
 });
 
 router.get('/search', async (req, res) => {
