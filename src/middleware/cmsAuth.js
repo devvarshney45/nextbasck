@@ -6,7 +6,7 @@ const { query } = require('../db/pool');
 const { E } = require('../lib/errors');
 
 const cookieName = 'nm_cms_session';
-const cookieOptions = { httpOnly: true, secure: env.isProd, sameSite: 'strict', path: '/api' };
+const cookieOptions = { httpOnly: true, secure: env.isProd, sameSite: 'lax', path: '/api' };
 
 function requireCmsConfiguration(_req, _res, next) {
   if (!env.CMS_ADMIN_EMAIL) throw E.unavailable('CMS sign-in is not configured.', 'CMS_UNAVAILABLE');
